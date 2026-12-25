@@ -60,6 +60,7 @@ test('T-55 is free (0 silver) and owned by default, while paid tanks scale up to
   checkBuy('leopard2a7v', 76200);
   checkBuy('k2', 105900);
   checkBuy('m1a2sep', 120000);
+  checkBuy('type10', 240000);
   checkBuy('m1a2sepv3', 390000);
 
   setSelectedTankId('t55');

@@ -16,13 +16,15 @@ export type TankAbilityType =
   | 'archer_mrsi'
   | 'paladin_excalibur'
   | 'katyusha_overdrive'
-  | 'katyusha_recon';
+  | 'katyusha_recon'
+  | 'hydropneumatic_stance'
+  | 'c4i_fcs';
 
 export interface TankAbilitySpec {
   type: TankAbilityType;
   key?: 'E' | 'F' | 'G';
   cooldown: number;        // seconds
-  duration?: number;       // seconds (for overdrive, thermal_sight, ap_barrage, afghanit_shield, trophy_reflect, katyusha_*)
+  duration?: number;       // seconds (for overdrive, thermal_sight, ap_barrage, afghanit_shield, trophy_reflect, katyusha_*, hydropneumatic_stance, c4i_fcs)
   reconMinRange?: number;  // Katyusha recon minimum range (m)
   reconMaxRange?: number;  // Katyusha recon maximum range (m)
   speedMult?: number;      // max-speed multiplier while active
@@ -32,7 +34,7 @@ export interface TankAbilitySpec {
   damageMin?: number;      // DM63 minimum fixed damage
   damageMax?: number;      // DM63 maximum fixed damage
   velocityBoost?: number;  // DM63 muzzle velocity (m/s)
-  reloadMult?: number;     // AP Barrage reload time multiplier (e.g. 0.65 = 35% faster)
+  reloadMult?: number;     // AP Barrage / C4I reload time multiplier (e.g. 0.65 = 35% faster)
   penMult?: number;        // AP Barrage penetration multiplier (e.g. 1.5 = +50%)
   lockDuration?: number;   // KSTAM lock duration (seconds)
   splashRadius?: number;   // KSTAM / AMP AoE splash radius (meters)
@@ -41,6 +43,12 @@ export interface TankAbilitySpec {
   burstCount?: number;     // Number of shells in rapid artillery burst (3 for Koalitsiya-SV, 4 for Archer MRSI)
   burstInterval?: number;  // Seconds between shells in burst (0.8s or 0.5s)
   pinpoint?: boolean;      // Excalibur 100% GPS pinpoint accuracy
+  depressBonusDeg?: number; // Hydropneumatic stance extra gun depression (degrees)
+  elevBonusDeg?: number;    // Hydropneumatic stance extra gun elevation (degrees)
+  hullTiltDeg?: number;     // Hydropneumatic stance visual hull pitch tilt (degrees)
+  aimRateMult?: number;     // C4I FCS turret traverse & gun elevation rate multiplier
+  spreadMult?: number;      // C4I FCS moving/gun dispersion multiplier (lower = tighter)
+  spotRange?: number;       // C4I FCS enemy highlight & ally minimap spotting range (m)
 }
 
 export interface TankAbilityState {
@@ -132,7 +140,9 @@ export function canActivateAbility(
       spec.type === 'afghanit_shield' ||
       spec.type === 'trophy_reflect' ||
       spec.type === 'katyusha_overdrive' ||
-      spec.type === 'katyusha_recon') &&
+      spec.type === 'katyusha_recon' ||
+      spec.type === 'hydropneumatic_stance' ||
+      spec.type === 'c4i_fcs') &&
     state.activeRemaining > 0.001
   ) {
     return false;
@@ -233,6 +243,26 @@ export function activateAbility(
     return {
       activated: true,
       type: 'katyusha_recon',
+      spawnSmoke: false,
+      primed: false,
+    };
+  }
+  if (spec.type === 'hydropneumatic_stance') {
+    state.activeRemaining = spec.duration ?? 12;
+    state.cooldownRemaining = spec.cooldown ?? 16;
+    return {
+      activated: true,
+      type: 'hydropneumatic_stance',
+      spawnSmoke: false,
+      primed: false,
+    };
+  }
+  if (spec.type === 'c4i_fcs') {
+    state.activeRemaining = spec.duration ?? 10;
+    state.cooldownRemaining = spec.cooldown ?? 20;
+    return {
+      activated: true,
+      type: 'c4i_fcs',
       spawnSmoke: false,
       primed: false,
     };
@@ -410,6 +440,38 @@ export function isKatyushaReconActive(
   spec: TankAbilitySpec | undefined,
 ): boolean {
   return Boolean(state && spec && spec.type === 'katyusha_recon' && state.activeRemaining > 0);
+}
+
+export function getHydropneumaticState(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): { active: boolean; depressBonusRad: number; elevBonusRad: number; hullTiltRad: number } {
+  if (!state || !spec || spec.type !== 'hydropneumatic_stance' || state.activeRemaining <= 0) {
+    return { active: false, depressBonusRad: 0, elevBonusRad: 0, hullTiltRad: 0 };
+  }
+  const DEG = Math.PI / 180;
+  return {
+    active: true,
+    depressBonusRad: (spec.depressBonusDeg ?? 6) * DEG,
+    elevBonusRad: (spec.elevBonusDeg ?? 8) * DEG,
+    hullTiltRad: (spec.hullTiltDeg ?? 5.5) * DEG,
+  };
+}
+
+export function getC4iState(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): { active: boolean; aimRateMult: number; spreadMult: number; reloadMult: number; spotRange: number } {
+  if (!state || !spec || spec.type !== 'c4i_fcs' || state.activeRemaining <= 0) {
+    return { active: false, aimRateMult: 1, spreadMult: 1, reloadMult: 1, spotRange: 0 };
+  }
+  return {
+    active: true,
+    aimRateMult: spec.aimRateMult ?? 1.55,
+    spreadMult: spec.spreadMult ?? 0.35,
+    reloadMult: spec.reloadMult ?? 0.9,
+    spotRange: spec.spotRange ?? 950,
+  };
 }
 
 export function isKatyushaTargetInDeadZone(distMeters: number, minRange = 60): boolean {

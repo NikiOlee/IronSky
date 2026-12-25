@@ -358,6 +358,14 @@ const K2_HULL_BOXES: HitBox[] = [
   { part: 'fuel', min: new THREE.Vector3(-1.7, 0.92, -3.48), max: new THREE.Vector3(-0.92, 1.5, -1.45) },
   { part: 'fuel', min: new THREE.Vector3(-1.3, 0.94, -3.6), max: new THREE.Vector3(1.3, 1.52, -2.92) },
 ];
+const TYPE10_HULL_BOXES: HitBox[] = [
+  { part: 'hull', min: new THREE.Vector3(-1.46, 0.05, -3.38), max: new THREE.Vector3(1.46, 1.44, 3.48) },
+  { part: 'trackL', min: new THREE.Vector3(1.48, 0.03, -3.42), max: new THREE.Vector3(2.08, 1.02, 3.44) },
+  { part: 'trackR', min: new THREE.Vector3(-2.08, 0.03, -3.42), max: new THREE.Vector3(-1.48, 1.02, 3.44) },
+  { part: 'fuel', min: new THREE.Vector3(0.9, 0.88, -3.36), max: new THREE.Vector3(1.66, 1.4, -1.42) },
+  { part: 'fuel', min: new THREE.Vector3(-1.66, 0.88, -3.36), max: new THREE.Vector3(-0.9, 1.4, -1.42) },
+  { part: 'fuel', min: new THREE.Vector3(-1.26, 0.88, -3.48), max: new THREE.Vector3(1.26, 1.42, -2.85) },
+];
 const M1A2SEP_HULL_BOXES: HitBox[] = [
   { part: 'hull', min: new THREE.Vector3(-1.56, 0.05, -3.76), max: new THREE.Vector3(1.56, 1.7, 3.82) },
   { part: 'trackL', min: new THREE.Vector3(1.58, 0.03, -3.82), max: new THREE.Vector3(2.24, 1.12, 3.84) },
@@ -469,6 +477,7 @@ const CHALLENGER2_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(
 const LECLERC_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.58, 0.0, -2.72), max: new THREE.Vector3(1.58, 0.98, 1.72) };
 const LEOPARD2A7V_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.66, 0.0, -2.9), max: new THREE.Vector3(1.66, 1.1, 2.38) };
 const K2_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.58, 0.0, -2.85), max: new THREE.Vector3(1.58, 0.98, 1.82) };
+const TYPE10_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.56, 0.0, -2.72), max: new THREE.Vector3(1.56, 0.92, 1.78) };
 const M1A2SEP_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.64, 0.0, -2.92), max: new THREE.Vector3(1.64, 1.14, 1.94) };
 const M1A2SEPV3_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.74, 0.0, -2.96), max: new THREE.Vector3(1.74, 1.16, 2.02) };
 const T14_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.2, 0.0, -2.68), max: new THREE.Vector3(1.2, 1.02, 1.68) };
@@ -511,6 +520,8 @@ export function getHullBoxesForTank(id: string): HitBox[] {
       return LEOPARD2A7V_HULL_BOXES;
     case 'k2':
       return K2_HULL_BOXES;
+    case 'type10':
+      return TYPE10_HULL_BOXES;
     case 'm1a2sep':
       return M1A2SEP_HULL_BOXES;
     case 'm1a2sepv3':
@@ -566,6 +577,8 @@ function getTurretBoxForTank(id: string): HitBox {
       return LEOPARD2A7V_TURRET_BOX;
     case 'k2':
       return K2_TURRET_BOX;
+    case 'type10':
+      return TYPE10_TURRET_BOX;
     case 'm1a2sep':
       return M1A2SEP_TURRET_BOX;
     case 'm1a2sepv3':

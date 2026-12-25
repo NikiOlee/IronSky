@@ -15,6 +15,7 @@ export const SERVER_TANK_PRICES: Record<string, number> = {
   leopard2a7v: 76200,
   k2: 105900,
   m1a2sep: 120000,
+  type10: 240000,
   m1a2sepv3: 390000,
 };
 

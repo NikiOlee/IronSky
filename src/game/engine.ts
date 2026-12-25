@@ -94,6 +94,7 @@ import {
   computeKatyushaHomingFlightTime,
   createSmokeRing,
   findNearestEnemyIndex,
+  getC4iState,
   isKatyushaReconActive,
   isKatyushaReconEnemyInRange,
   isKatyushaTargetInDeadZone,
@@ -2984,6 +2985,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     } else if (res.type === 'trophy_reflect') {
       audio.play('trophyReflect', tank.root.position, 0.85, true);
       showMsg(t('msgTrophyReflectActivated'), '#ffcb45');
+    } else if (res.type === 'hydropneumatic_stance') {
+      audio.play('galix', tank.root.position, 0.72, true);
+      showMsg(t('msgHydroStanceActivated'), '#67f5a3');
     } else if (res.type === 'kstam_missile' && res.primed) {
       audio.play('dm63', tank.root.position, 0.55, true);
       showMsg(t('msgKstamPrimed'), '#ffd27a');
@@ -3091,6 +3095,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     if (res.type === 'ap_barrage') {
       audio.play('barrage', tank.root.position, 0.85, true);
       showMsg(t('msgBarrageActivated'), '#ff9c42');
+    } else if (res.type === 'c4i_fcs') {
+      audio.play('thermal', tank.root.position, 0.82, true);
+      showMsg(t('msgC4iActivated'), '#3df2ff');
     }
   }
 
@@ -4444,6 +4451,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     for (let i = 0; i < allTanksList.length; i++) {
       allTanksList[i].setThermalHighlight(false, false);
       allTanksList[i].setReconHighlight(false, false);
+      allTanksList[i].setC4iHighlight(false, false);
     }
     if (el.weakspotHud) el.weakspotHud.classList.add('hidden');
     if (hudCache) {
@@ -4791,6 +4799,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       } else if (abSpec.type === 'trophy_reflect' && abSt.activeRemaining > 0.01) {
         abMode = 'active';
         abStateShort = t('hudAbilityTrophyReflectActive', { t: abSt.activeRemaining.toFixed(1) });
+      } else if (abSpec.type === 'hydropneumatic_stance' && abSt.activeRemaining > 0.01) {
+        abMode = 'active';
+        abStateShort = t('hudAbilityHydroActive', { t: abSt.activeRemaining.toFixed(1) });
       } else if (
         (abSpec.type === 'dm63_apfsds' ||
           abSpec.type === 'kstam_missile' ||
@@ -4816,21 +4827,23 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
             ? t('hudAbilityKatyushaOverdrive', { key: abKeyStr })
             : abSpec.type === 'thermal_sight'
               ? t('hudAbilityThermal', { key: abKeyStr })
-              : abSpec.type === 'kstam_missile'
-                ? t('hudAbilityKstam', { key: abKeyStr })
-                : abSpec.type === 'afghanit_shield'
-                  ? t('hudAbilityAfghanit', { key: abKeyStr })
-                  : abSpec.type === 'trophy_reflect'
-                    ? t('hudAbilityTrophyReflect', { key: abKeyStr })
-                    : abSpec.type === 'ambush_ap'
-                      ? t('hudAbilityAmbushAp', { key: abKeyStr })
-                      : abSpec.type === 'coalition_barrage'
-                        ? t('hudAbilityCoalitionBarrage', { key: abKeyStr })
-                        : abSpec.type === 'archer_mrsi'
-                          ? t('hudAbilityArcherMrsi', { key: abKeyStr })
-                          : abSpec.type === 'paladin_excalibur'
-                            ? t('hudAbilityPaladinExcalibur', { key: abKeyStr })
-                            : t('hudAbilityDm63', { key: abKeyStr });
+              : abSpec.type === 'hydropneumatic_stance'
+                ? t('hudAbilityHydroStance', { key: abKeyStr })
+                : abSpec.type === 'kstam_missile'
+                  ? t('hudAbilityKstam', { key: abKeyStr })
+                  : abSpec.type === 'afghanit_shield'
+                    ? t('hudAbilityAfghanit', { key: abKeyStr })
+                    : abSpec.type === 'trophy_reflect'
+                      ? t('hudAbilityTrophyReflect', { key: abKeyStr })
+                      : abSpec.type === 'ambush_ap'
+                        ? t('hudAbilityAmbushAp', { key: abKeyStr })
+                        : abSpec.type === 'coalition_barrage'
+                          ? t('hudAbilityCoalitionBarrage', { key: abKeyStr })
+                          : abSpec.type === 'archer_mrsi'
+                            ? t('hudAbilityArcherMrsi', { key: abKeyStr })
+                            : abSpec.type === 'paladin_excalibur'
+                              ? t('hudAbilityPaladinExcalibur', { key: abKeyStr })
+                              : t('hudAbilityDm63', { key: abKeyStr });
       if (abLbl !== hudCache.abilityLbl) {
         hudCache.abilityLbl = abLbl;
         el.abilityBadgeLbl.textContent = abLbl;
@@ -4863,7 +4876,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
         ab2StateShort =
           ab2Spec.type === 'katyusha_recon'
             ? t('hudAbilityReconActive', { t: ab2St.activeRemaining.toFixed(1) })
-            : t('hudAbilityBarrageActive', { t: ab2St.activeRemaining.toFixed(1) });
+            : ab2Spec.type === 'c4i_fcs'
+              ? t('hudAbilityC4iActive', { t: ab2St.activeRemaining.toFixed(1) })
+              : t('hudAbilityBarrageActive', { t: ab2St.activeRemaining.toFixed(1) });
       } else if (ab2St.cooldownRemaining > 0.01) {
         ab2Mode = 'cooling';
         ab2StateShort = t('hudAbilityCooldown', { t: ab2St.cooldownRemaining.toFixed(1) });
@@ -4876,7 +4891,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
           ? t('hudAbility2Amp', { key: ab2KeyStr })
           : ab2Spec.type === 'katyusha_recon'
             ? t('hudAbility2KatyushaRecon', { key: ab2KeyStr })
-            : t('hudAbility2Barrage', { key: ab2KeyStr });
+            : ab2Spec.type === 'c4i_fcs'
+              ? t('hudAbility2C4iFcs', { key: ab2KeyStr })
+              : t('hudAbility2Barrage', { key: ab2KeyStr });
       if (ab2Lbl !== hudCache.ability2Lbl) {
         hudCache.ability2Lbl = ab2Lbl;
         el.ability2BadgeLbl.textContent = ab2Lbl;
@@ -5043,21 +5060,23 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
               ? t('tBtnAbilityKatyushaOverdrive', { state: abStateShort })
               : abSpec.type === 'thermal_sight'
                 ? t('tBtnAbilityThermal', { state: abStateShort })
-                : abSpec.type === 'kstam_missile'
-                  ? t('tBtnAbilityKstam', { state: abStateShort })
-                  : abSpec.type === 'afghanit_shield'
-                    ? t('tBtnAbilityAfghanit', { state: abStateShort })
-                    : abSpec.type === 'trophy_reflect'
-                      ? t('tBtnAbilityTrophyReflect', { state: abStateShort })
-                      : abSpec.type === 'ambush_ap'
-                        ? t('tBtnAbilityAmbushAp', { state: abStateShort })
-                        : abSpec.type === 'coalition_barrage'
-                          ? t('tBtnAbilityCoalitionBarrage', { state: abStateShort })
-                          : abSpec.type === 'archer_mrsi'
-                            ? t('tBtnAbilityArcherMrsi', { state: abStateShort })
-                            : abSpec.type === 'paladin_excalibur'
-                              ? t('tBtnAbilityPaladinExcalibur', { state: abStateShort })
-                              : t('tBtnAbilityDm63', { state: abStateShort });
+                : abSpec.type === 'hydropneumatic_stance'
+                  ? t('tBtnAbilityHydroStance', { state: abStateShort })
+                  : abSpec.type === 'kstam_missile'
+                    ? t('tBtnAbilityKstam', { state: abStateShort })
+                    : abSpec.type === 'afghanit_shield'
+                      ? t('tBtnAbilityAfghanit', { state: abStateShort })
+                      : abSpec.type === 'trophy_reflect'
+                        ? t('tBtnAbilityTrophyReflect', { state: abStateShort })
+                        : abSpec.type === 'ambush_ap'
+                          ? t('tBtnAbilityAmbushAp', { state: abStateShort })
+                          : abSpec.type === 'coalition_barrage'
+                            ? t('tBtnAbilityCoalitionBarrage', { state: abStateShort })
+                            : abSpec.type === 'archer_mrsi'
+                              ? t('tBtnAbilityArcherMrsi', { state: abStateShort })
+                              : abSpec.type === 'paladin_excalibur'
+                                ? t('tBtnAbilityPaladinExcalibur', { state: abStateShort })
+                                : t('tBtnAbilityDm63', { state: abStateShort });
         if (tAbTxt !== hudCache.tAbilityTxt) {
           hudCache.tAbilityTxt = tAbTxt;
           el.tBtnAbility.textContent = tAbTxt;
@@ -5079,7 +5098,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
             ? t('tBtnAbilityAmp', { state: ab2StateShort })
             : ab2Spec.type === 'katyusha_recon'
               ? t('tBtnAbilityKatyushaRecon', { state: ab2StateShort })
-              : t('tBtnAbilityBarrage', { state: ab2StateShort });
+              : ab2Spec.type === 'c4i_fcs'
+                ? t('tBtnAbilityC4iFcs', { state: ab2StateShort })
+                : t('tBtnAbilityBarrage', { state: ab2StateShort });
         if (tAb2Txt !== hudCache.tAbility2Txt) {
           hudCache.tAbility2Txt = tAb2Txt;
           el.tBtnAbility2.textContent = tAb2Txt;
@@ -7460,6 +7481,22 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       } else {
         const d = tk.root.position.distanceTo(tank.root.position);
         tk.setReconHighlight(isKatyushaReconEnemyInRange(d, 60, 10000), true);
+      }
+    }
+
+    const c4iSt =
+      state === 'play' && tank.alive && !spectating && !matchEnded && !hangarOpen
+        ? getC4iState(tank.secondaryAbilityState, tank.spec.secondaryAbility)
+        : { active: false, spotRange: 0 };
+    for (let i = 0; i < allTanksList.length; i++) {
+      const tk = allTanksList[i];
+      if (!c4iSt.active || tk === tank || tk.team === tank.team || !tk.alive) {
+        tk.setC4iHighlight(false, false);
+      } else {
+        const d = tk.root.position.distanceTo(tank.root.position);
+        const inRange = d <= c4iSt.spotRange;
+        tk.setC4iHighlight(inRange, true);
+        if (inRange) tk.c4iSpottedT = Math.max(tk.c4iSpottedT, 3.0);
       }
     }
 

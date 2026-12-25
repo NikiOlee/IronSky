@@ -70,6 +70,10 @@ export interface TankSpec {
   stabilized?: boolean;
   engineAudio?: 'diesel' | 'turbine';
   adaptiveSuspension?: boolean;
+  /** Автомат заряжания: перезарядка не зависит от состояния экипажа / контузии заряжающего. */
+  autoloader?: boolean;
+  /** Низкий силуэт и улучшенная маскировка по сравнению с тяжёлыми ОБТ. */
+  lowSilhouette?: boolean;
   /** Если true, стоимость в серебре фиксирована и не пересчитывается кривой баланса. */
   fixedPrice?: boolean;
   /** Множитель входящего урона по необитаемой башне (например 0.65 = -35% урона). */
@@ -970,6 +974,86 @@ export const TANK_CATALOG: Record<string, TankSpec> = {
       spread: 0.004,
     },
   },
+  type10: {
+    id: 'type10',
+    name: 'Type 10',
+    role: 'Высокотехнологичный ОБТ',
+    country: 'Япония',
+    gunName: '120-мм гладкоствольная JSW L/44',
+    description:
+      'Быстрый японский ОБТ с композитной модульной бронёй (крепкий лоб башни, уязвимые борта и корма), низким силуэтом, автоматом заряжания (1.8 с без штрафа экипажа), трансмиссией CVT (70 км/ч вперёд и назад), [E] гидропневматической подвеской (-15°..+24° УВН) и [G] СУО C4I (быстрое сведение, точность на ходу и подсветка целей для союзников).',
+    priceSilver: 240000,
+    fixedPrice: true,
+    maxSpeedKmh: 70,
+    maxSpeed: 70 / 3.6,
+    maxReverse: 70 / 3.6,
+    traverseRate: 50 * DEG,
+    elevRate: 28 * DEG,
+    elevMin: -9 * DEG,
+    elevMax: 16 * DEG,
+    reload: 1.8,
+    muzzleVelocity: 980,
+    maxRange: 1450,
+    caliber: 0.12,
+    penetrationMm: 465,
+    maxHp: 145,
+    gunDamage: 118,
+    frontDamageReduction: 38,
+    frontDamageRange: [24, 34],
+    bossDamageCoef: 2.5,
+    accelBoost: 1.85,
+    pivotBoost: 1.75,
+    stabilized: true,
+    adaptiveSuspension: true,
+    autoloader: true,
+    lowSilhouette: true,
+    visionRangeMult: 1.3,
+    ability: {
+      type: 'hydropneumatic_stance',
+      key: 'E',
+      cooldown: 16,
+      duration: 12,
+      depressBonusDeg: 6,
+      elevBonusDeg: 8,
+      hullTiltDeg: 5.5,
+    },
+    secondaryAbility: {
+      type: 'c4i_fcs',
+      key: 'G',
+      cooldown: 20,
+      duration: 10,
+      aimRateMult: 1.55,
+      spreadMult: 0.35,
+      reloadMult: 0.9,
+      spotRange: 950,
+    },
+    armor: {
+      hullFront: 245,
+      hullSide: 56,
+      hullRear: 30,
+      deck: 22,
+      turretFront: 360,
+      turretSide: 82,
+      turretRear: 42,
+      turretTop: 24,
+    },
+    damage: {
+      front: 28,
+      sideRear: 118,
+      fuel: 999,
+    },
+    mg: {
+      name: '12.7-мм M2HB + 7.62-мм Type 74',
+      damage: 0.99,
+      fireRate: 15,
+      magSize: 220,
+      totalAmmo: 880,
+      reloadTime: 2.2,
+      muzzleVelocity: 940,
+      maxRange: 560,
+      spread: 0.0038,
+    },
+  },
   m1a2sepv3: {
     id: 'm1a2sepv3',
     name: 'M1A2 SEPv3 Abrams',
@@ -1734,6 +1818,10 @@ export function getTankPowerBreakdown(spec: TankSpec): TankPowerBreakdown {
         return 175;
       case 'thermal_sight':
         return 90;
+      case 'hydropneumatic_stance':
+        return 140;
+      case 'c4i_fcs':
+        return 165;
       default:
         return 0;
     }

@@ -163,8 +163,8 @@ export class Minimap {
       const unit = tanks[i];
       if (!unit.alive || unit.isPlayer || unit.isBoss) continue;
       const isAlly = unit.team === player.team;
-      let spotted = false;
-      if (!isAlly && showEnemyMarkers && unit.spec.ambushStealth) {
+      let spotted = !isAlly && unit.c4iSpottedT > 0;
+      if (!isAlly && showEnemyMarkers && unit.spec.ambushStealth && !spotted) {
         for (let j = 0; j < tanks.length; j++) {
           const obs = tanks[j];
           if (!obs.alive || obs.team !== player.team) continue;
@@ -195,6 +195,13 @@ export class Minimap {
       g.arc(p.x, p.y, 3.6, 0, Math.PI * 2);
       g.fill();
       g.stroke();
+      if (!isAlly && unit.c4iSpottedT > 0) {
+        g.strokeStyle = '#2ef2ff';
+        g.lineWidth = 1.3;
+        g.beginPath();
+        g.arc(p.x, p.y, 6.2, 0, Math.PI * 2);
+        g.stroke();
+      }
     }
 
     // Boss Maus marker: only shown if ally or enemy markers are active

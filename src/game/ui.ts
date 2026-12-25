@@ -1588,7 +1588,11 @@ export function createUI(h: UIHandlers) {
     | 'archer_mrsi'
     | 'paladin_excalibur'
     | 'katyusha_overdrive'
-    | 'katyusha_recon';
+    | 'katyusha_recon'
+    | 'autoloader'
+    | 'vision_recon'
+    | 'hydropneumatic_stance'
+    | 'c4i_fcs';
 
   const ABILITY_SVGS: Record<AbilityIconId, string> = {
     trophy_aps:
@@ -1635,6 +1639,14 @@ export function createUI(h: UIHandlers) {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4 14h7l-1 7 9-11h-7z"/><path d="M3 9h3M2 14h2"/></svg>',
     katyusha_recon:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><path d="M12 12l5.5-5.5M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>',
+    autoloader:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h11l3 2-3 2H3z"/><path d="M19 7v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M4 12a8 8 0 0 1 14-5.3"/></svg>',
+    vision_recon:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.8"/><path d="M12 3v2M12 19v2"/></svg>',
+    hydropneumatic_stance:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 18 18-6"/><path d="M5 13 17 8.5l1.5 2.5-12 4.5z"/><circle cx="7" cy="15.8" r="1.4"/><circle cx="12" cy="13.9" r="1.4"/><circle cx="17" cy="12" r="1.4"/><path d="M4 6v4M2.5 8.5 4 10l1.5-1.5M20 5v4M18.5 6.5 20 5l1.5 1.5"/></svg>',
+    c4i_fcs:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><path d="m17.5 6.5 2.5-2.5M4 20l2.5-2.5"/></svg>',
   };
 
   interface HangarAbilityCard {
@@ -1683,7 +1695,7 @@ export function createUI(h: UIHandlers) {
         accent: 'cyan',
       });
     }
-    if (spec.adaptiveSuspension) {
+    if (spec.adaptiveSuspension && spec.ability?.type !== 'hydropneumatic_stance') {
       passiveCards.push({
         icon: 'suspension',
         title: t('hangarAbSuspensionTitle'),
@@ -1733,7 +1745,16 @@ export function createUI(h: UIHandlers) {
         accent: 'amber',
       });
     }
-    if (spec.ambushStealth || (spec.visionRangeMult && spec.visionRangeMult > 1)) {
+    if (spec.autoloader) {
+      passiveCards.push({
+        icon: 'autoloader',
+        title: t('hangarAbAutoloaderTitle'),
+        badge: t('hangarAbBadgePassive'),
+        desc: t('hangarAbAutoloaderDesc', { sec: spec.reload.toFixed(1) }),
+        accent: 'amber',
+      });
+    }
+    if (spec.ambushStealth) {
       passiveCards.push({
         icon: 'ambush_stealth',
         title: t('hangarAbAmbushStealthTitle'),
@@ -1741,6 +1762,16 @@ export function createUI(h: UIHandlers) {
         desc: t('hangarAbAmbushStealthDesc', {
           pct: Math.round(((spec.visionRangeMult ?? 1.25) - 1) * 100),
           hePct: Math.round(((spec.openTopHeMult ?? 1.45) - 1) * 100),
+        }),
+        accent: 'emerald',
+      });
+    } else if (spec.visionRangeMult && spec.visionRangeMult > 1) {
+      passiveCards.push({
+        icon: 'vision_recon',
+        title: t('hangarAbReconOpticsTitle'),
+        badge: t('hangarAbBadgePassive'),
+        desc: t('hangarAbReconOpticsDesc', {
+          pct: Math.round((spec.visionRangeMult - 1) * 100),
         }),
         accent: 'emerald',
       });
@@ -1885,6 +1916,24 @@ export function createUI(h: UIHandlers) {
             badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
             desc: t('hangarAbKatyushaReconDesc'),
             accent: 'amber',
+          });
+          break;
+        case 'hydropneumatic_stance':
+          activeCards.push({
+            icon: 'hydropneumatic_stance',
+            title: t('hangarAbHydroStanceTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbHydroStanceDesc'),
+            accent: 'emerald',
+          });
+          break;
+        case 'c4i_fcs':
+          activeCards.push({
+            icon: 'c4i_fcs',
+            title: t('hangarAbC4iFcsTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbC4iFcsDesc'),
+            accent: 'cyan',
           });
           break;
       }

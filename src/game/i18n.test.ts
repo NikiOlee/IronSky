@@ -148,6 +148,7 @@ test('Tank model names remain canonical while roles, countries, and descriptions
     'M109A6 «Paladin»',
     'GCT AUF1 (AMX-30 AuF1)',
     'БМ-13 «Катюша»',
+    'Type 10',
     '2С35 «Коалиция-СВ»',
     'САУ «Archer» FH77BW L52',
     'M1A2 SEPv3 Abrams',

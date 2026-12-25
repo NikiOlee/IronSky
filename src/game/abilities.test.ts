@@ -10,6 +10,8 @@ import {
   consumeKstamLaunch,
   getOverdriveMultipliers,
   getBarrageMultipliers,
+  getHydropneumaticState,
+  getC4iState,
   isThermalActive,
   isAfghanitActive,
   isTrophyReflectActive,
@@ -618,6 +620,52 @@ describe('SPG Artillery abilities, HE splash, ambush stealth, solver & bot pool'
     assert.equal(computeKatyushaZoneDamage(50, false, 200), 35);
     assert.equal(computeKatyushaZoneDamage(50.5, false, 200), 0);
     assert.equal(computeKatyushaZoneDamage(5, true, 200), 0);
+  });
+
+  it('Type 10 MBT: CVT 70 km/h forward & reverse, autoloader, hydropneumatic stance [E], and C4I FCS [G]', () => {
+    const t10 = getTankSpec('type10');
+    const sep = getTankSpec('m1a2sep');
+    const sepv3 = getTankSpec('m1a2sepv3');
+
+    assert.equal(t10.priceSilver, 240000);
+    assert.equal(t10.fixedPrice, true);
+    assert.ok(t10.priceSilver > sep.priceSilver && t10.priceSilver < sepv3.priceSilver);
+    assert.ok(t10.maxHp < sep.maxHp && t10.maxHp < sepv3.maxHp);
+    assert.ok(t10.reload < sepv3.reload);
+    assert.equal(t10.maxSpeedKmh, 70);
+    assert.ok(Math.abs(t10.maxSpeed - t10.maxReverse) < 1e-6);
+    assert.equal(t10.autoloader, true);
+    assert.equal(t10.lowSilhouette, true);
+    assert.ok((t10.visionRangeMult ?? 1) > 1.2);
+    assert.ok(t10.armor.turretFront > t10.armor.hullSide * 4);
+    assert.ok(t10.armor.turretFront > t10.armor.hullRear * 8);
+
+    // [E] Hydropneumatic stance expands gun depression/elevation & tilts hull
+    const ab1 = createAbilityState();
+    assert.equal(getHydropneumaticState(ab1, t10.ability).active, false);
+    const res1 = activateAbility(ab1, t10.ability);
+    assert.equal(res1.activated, true);
+    assert.equal(res1.type, 'hydropneumatic_stance');
+    const hydro = getHydropneumaticState(ab1, t10.ability);
+    assert.equal(hydro.active, true);
+    assert.ok(hydro.depressBonusRad > 0);
+    assert.ok(hydro.elevBonusRad > 0);
+    assert.ok(hydro.hullTiltRad > 0);
+    assert.equal(canActivateAbility(ab1, t10.ability), false);
+
+    // [G] C4I FCS boosts aim speed, tightens spread, accelerates reload, and enables spotting
+    const ab2 = createAbilityState();
+    assert.equal(getC4iState(ab2, t10.secondaryAbility).active, false);
+    const res2 = activateAbility(ab2, t10.secondaryAbility);
+    assert.equal(res2.activated, true);
+    assert.equal(res2.type, 'c4i_fcs');
+    const c4i = getC4iState(ab2, t10.secondaryAbility);
+    assert.equal(c4i.active, true);
+    assert.ok(c4i.aimRateMult > 1.3);
+    assert.ok(c4i.spreadMult < 0.6);
+    assert.ok(c4i.reloadMult < 1);
+    assert.ok(c4i.spotRange >= 900);
+    assert.equal(canActivateAbility(ab2, t10.secondaryAbility), false);
   });
 });
 

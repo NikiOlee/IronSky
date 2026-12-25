@@ -28,6 +28,8 @@ import {
   consumePrimedShot,
   createAbilityState,
   getBarrageMultipliers,
+  getC4iState,
+  getHydropneumaticState,
   getOverdriveMultipliers,
   isAfghanitActive,
   isTrophyReflectActive,
@@ -178,6 +180,7 @@ function camoTexture(
     | 'bundeswehrNato'
     | 'desertTan'
     | 'rokK2'
+    | 'japanJgsdf'
     | 'spgDarkGreen' = 'soviet',
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -210,9 +213,11 @@ function camoTexture(
                             ? '#c2ae83'
                             : variant === 'rokK2'
                               ? '#4c5838'
-                              : variant === 'spgDarkGreen'
-                                ? '#2e3e24'
-                                : '#4e5b34';
+                              : variant === 'japanJgsdf'
+                                ? '#3f4c2f'
+                                : variant === 'spgDarkGreen'
+                                  ? '#2e3e24'
+                                  : '#4e5b34';
   g.fillRect(0, 0, 128, 128);
   const cols =
     variant === 'american'
@@ -241,9 +246,11 @@ function camoTexture(
                             ? ['#baa579', '#cbb78e', '#b19c70', '#c7b387']
                             : variant === 'rokK2'
                               ? ['#a59369', '#493424', '#1d201c', '#576440']
-                              : variant === 'spgDarkGreen'
-                                ? ['#222e1b', '#384a2d', '#1a2415', '#324227']
-                                : ['#384324', '#6b6f3f', '#2d371c', '#5e653a'];
+                              : variant === 'japanJgsdf'
+                                ? ['#513c26', '#2d3720', '#5a452d', '#344126']
+                                : variant === 'spgDarkGreen'
+                                  ? ['#222e1b', '#384a2d', '#1a2415', '#324227']
+                                  : ['#384324', '#6b6f3f', '#2d371c', '#5e653a'];
   for (let i = 0; i < 28; i++) {
     g.fillStyle = cols[i % cols.length];
     g.beginPath();
@@ -400,7 +407,15 @@ function swedishM90Texture(): THREE.CanvasTexture {
   return t;
 }
 
-type EmblemKind = 'ussr_star' | 'germany_cross' | 'france_tricolor' | 'russia_tricolor' | 'sweden_crown' | 'usa_star' | 'white_star';
+type EmblemKind =
+  | 'ussr_star'
+  | 'germany_cross'
+  | 'france_tricolor'
+  | 'russia_tricolor'
+  | 'sweden_crown'
+  | 'usa_star'
+  | 'white_star'
+  | 'japan_hinomaru';
 
 function emblemTexture(kind: EmblemKind): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -482,6 +497,16 @@ function emblemTexture(kind: EmblemKind): THREE.CanvasTexture {
     g.closePath();
     g.fill();
     if (kind === 'white_star') g.stroke();
+  } else if (kind === 'japan_hinomaru') {
+    g.fillStyle = '#f5f5f0';
+    g.fillRect(8, 12, 48, 40);
+    g.strokeStyle = '#1b1f18';
+    g.lineWidth = 2;
+    g.strokeRect(8, 12, 48, 40);
+    g.fillStyle = '#bc002d';
+    g.beginPath();
+    g.arc(32, 32, 12, 0, Math.PI * 2);
+    g.fill();
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -568,6 +593,8 @@ export class Tank {
   recoil = 0;
   shootAndScootT = 0;
   recentShotT = 0;
+  c4iSpottedT = 0;
+  private _hydroTiltX = 0;
   private _steerVisual = 0;
   mgState: MachineGunState;
   apsState: TrophyApsState | null = null;
@@ -609,7 +636,10 @@ export class Tank {
   private _thermalFuelMat: THREE.MeshBasicMaterial | null = null;
   private _thermalActive = false;
   private _reconGroup: THREE.Group | null = null;
+  private _reconFillMat: THREE.MeshBasicMaterial | null = null;
+  private _reconEdgeMat: THREE.LineBasicMaterial | null = null;
   private _reconActive = false;
+  private _c4iActive = false;
   private _katyushaRockets: THREE.Group[] = [];
   private _katyushaRocketsRemaining = 10;
   private _shieldGroup: THREE.Group | null = null;
@@ -721,6 +751,7 @@ export class Tank {
     const isLeclerc = this.spec.id === 'leclerc';
     const isLeopard2A7V = this.spec.id === 'leopard2a7v';
     const isK2 = this.spec.id === 'k2';
+    const isType10 = this.spec.id === 'type10';
     const isM1A2Sep = this.spec.id === 'm1a2sep';
     const isT14 = this.spec.id === 't14armata';
     const isM1A2SepV3 = this.spec.id === 'm1a2sepv3';
@@ -755,7 +786,9 @@ export class Tank {
                             ? 'frenchNato'
                             : isK2
                               ? 'rokK2'
-                              : isT14
+                              : isType10
+                                ? 'japanJgsdf'
+                                : isT14
                                 ? 'russianArmata'
                                 : isAbramsModern || isPaladin
                                   ? 'desertTan'
@@ -788,7 +821,7 @@ export class Tank {
                   ? 0.82
                   : isMerkava4 || isSu14 || isKatyusha
                     ? 0.78
-                    : isChallenger2 || isLeclerc || isK2 || isGctAuf1 || isArcher
+                    : isChallenger2 || isLeclerc || isK2 || isType10 || isGctAuf1 || isArcher
                       ? 0.72
                       : isLeopard2A4 || isLeopard2A7V
                         ? 0.66
@@ -810,7 +843,7 @@ export class Tank {
                 ? 0.22
                 : isMerkava4 || isSu14 || isKatyusha
                   ? 0.22
-                  : isChallenger2 || isLeclerc || isK2 || isGctAuf1 || isArcher
+                  : isChallenger2 || isLeclerc || isK2 || isType10 || isGctAuf1 || isArcher
                     ? 0.24
                     : isLeopard2A4 || isLeopard2A7V
                       ? 0.3
@@ -863,7 +896,7 @@ export class Tank {
               ? 0x26341f
               : isArcher
                 ? 0x2e412a
-                : isK2
+                : isK2 || isType10
                   ? 0x454f34
                   : isMerkava4
                     ? 0x747161
@@ -885,7 +918,7 @@ export class Tank {
     this.root.add(this.hullGroup);
 
     const addEmblem = (
-      kind: 'ussr_star' | 'germany_cross' | 'france_tricolor' | 'russia_tricolor' | 'sweden_crown' | 'usa_star' | 'white_star',
+      kind: EmblemKind,
       x: number,
       y: number,
       z: number,
@@ -3722,6 +3755,172 @@ export class Tank {
       this.binocObj = new THREE.Object3D();
       this.binocObj.position.set(0, 1.88, -0.35);
       tg.add(this.binocObj);
+    } else if (isType10) {
+      // Type 10 Hitomaru (JGSDF): compact 5-wheel low-silhouette MBT, modular composite turret cheeks,
+      // lightweight side skirts, rear autoloader bustle, panoramic C4I optics & 120mm JSW L/44 cannon
+      const hull = new THREE.Mesh(
+        prism(
+          [
+            [-3.32, 0.44],
+            [3.04, 0.44],
+            [3.44, 0.88],
+            [1.82, 1.42],
+            [-3.22, 1.42],
+            [-3.36, 1.02],
+          ],
+          2.84,
+        ),
+        hullMat,
+      );
+      this.hullGroup.add(hull);
+
+      // Sloped composite glacis module, driver periscopes, rear engine louvers & lights
+      add(new THREE.BoxGeometry(2.26, 0.14, 0.78), darkMat, 0, 1.21, 2.52);
+      add(new THREE.BoxGeometry(0.54, 0.08, 0.36), darkMat, 0.48, 1.45, 1.66);
+      add(new THREE.BoxGeometry(0.2, 0.12, 0.14), metalMat, 1.04, 1.12, 3.12);
+      add(new THREE.BoxGeometry(0.2, 0.12, 0.14), metalMat, -1.04, 1.12, 3.12);
+      add(new THREE.BoxGeometry(2.08, 0.07, 1.8), darkMat, 0, 1.45, -2.14);
+      add(new THREE.BoxGeometry(1.78, 0.28, 0.12), fuelMat, 0, 1.14, -3.32);
+
+      // Lightweight modular side skirts & rear sponson fuel boxes (compact width)
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.52, 0.065, 6.46), hullMat, sx * 1.74, 1.11, 0.02);
+        add(new THREE.BoxGeometry(0.07, 0.42, 6.26), hullMat, sx * 2.04, 0.85, 0.0);
+        for (let bi = 0; bi < 5; bi++) {
+          add(new THREE.BoxGeometry(0.09, 0.36, 1.04), bi < 2 ? hullMat : darkMat, sx * 2.1, 0.85, 2.18 - bi * 1.08);
+        }
+        add(new THREE.BoxGeometry(0.26, 0.26, 1.48), fuelMat, sx * 1.54, 1.22, -2.28);
+      }
+
+      const t10Tracks = buildTankTracks(
+        this.hullGroup,
+        {
+          trackX: 1.74,
+          trackWidth: 0.52,
+          beltThickness: 0.052,
+          wheelY: 0.44,
+          wheelR: 0.39,
+          wheelPositionsZ: [-2.42, -1.21, 0.0, 1.21, 2.42],
+          idlerZ: 3.12,
+          idlerY: 0.67,
+          idlerR: 0.27,
+          sprocketZ: -3.14,
+          sprocketY: 0.65,
+          sprocketR: 0.29,
+          returnRollersZ: [-1.82, 0.0, 1.82],
+          returnRollerR: 0.1,
+          sprocketTeeth: 12,
+          fenderY: 1.11,
+          mudguardFrontZ: 3.4,
+          mudguardRearZ: -3.36,
+        },
+        { hullMat, darkMat, metalMat },
+      );
+      this.tracks.push(...t10Tracks.tracks);
+      this.wheels.push(...t10Tracks.wheels);
+
+      // Low-profile wide-wedge angular turret with heavy composite cheeks & rear bustle autoloader
+      this.turretGroup = new THREE.Group();
+      this.turretGroup.position.set(0, 1.46, 0.04);
+      this.hullGroup.add(this.turretGroup);
+      const tg = this.turretGroup;
+      add(new THREE.CylinderGeometry(1.3, 1.36, 0.07, 20), darkMat, 0, 0.035, -0.02, tg);
+
+      const tBody = new THREE.Mesh(
+        prism(
+          [
+            [-2.68, 0.06],
+            [1.08, 0.06],
+            [1.56, 0.4],
+            [0.92, 0.86],
+            [-2.58, 0.86],
+            [-2.74, 0.46],
+          ],
+          2.72,
+        ),
+        hullMat,
+      );
+      tg.add(tBody);
+
+      // Modular wedge frontal turret cheeks + composite side bins + smoke dischargers
+      const t10CheekGeo = prism(
+        [
+          [-0.2, 0.08],
+          [1.3, 0.4],
+          [0.1, 0.82],
+        ],
+        0.96,
+      );
+      for (const sx of [-1, 1]) {
+        const wc = new THREE.Mesh(t10CheekGeo, hullMat);
+        wc.position.set(sx * 0.88, 0.02, 0.98);
+        wc.rotation.y = -sx * 0.24;
+        tg.add(wc);
+        add(new THREE.BoxGeometry(0.19, 0.56, 2.38), hullMat, sx * 1.46, 0.46, -0.56, tg);
+        add(new THREE.BoxGeometry(0.24, 0.2, 0.42), darkMat, sx * 1.56, 0.52, 0.24, tg);
+        add(new THREE.BoxGeometry(0.12, 0.12, 0.16), metalMat, sx * 1.5, 0.82, 0.8, tg); // LWR pod
+      }
+
+      // Hinomaru JGSDF markings on both turret sides
+      addEmblem('japan_hinomaru', 1.58, 0.48, -0.58, Math.PI / 2, tg, 0.44);
+      addEmblem('japan_hinomaru', -1.58, 0.48, -0.58, -Math.PI / 2, tg, 0.44);
+
+      // C4I panoramic commander sight, gunner thermal box, hatches, roof M2HB MG, bustle rack & whip antennas
+      add(new THREE.BoxGeometry(0.7, 0.46, 0.46), hullMat, 0, 0.44, 1.52, tg);
+      add(new THREE.CylinderGeometry(0.22, 0.25, 0.34, 12), darkMat, 0.58, 1.04, 0.32, tg);
+      add(new THREE.BoxGeometry(0.42, 0.28, 0.44), darkMat, -0.56, 1.0, 0.86, tg);
+      add(new THREE.BoxGeometry(0.46, 0.12, 0.14), metalMat, 0, 0.91, 1.24, tg); // C4I datalink panel
+      add(new THREE.CylinderGeometry(0.3, 0.34, 0.14, 12), hullMat, 0.5, 0.92, -0.34, tg);
+      add(new THREE.CylinderGeometry(0.26, 0.3, 0.13, 12), hullMat, -0.5, 0.91, -0.34, tg);
+      const m2Barrel = new THREE.CylinderGeometry(0.022, 0.026, 0.98, 8);
+      m2Barrel.rotateX(Math.PI / 2);
+      add(m2Barrel, metalMat, 0.5, 1.15, 0.2, tg);
+      add(new THREE.BoxGeometry(2.12, 0.42, 0.36), darkMat, 0, 0.48, -2.76, tg);
+      add(new THREE.CylinderGeometry(0.02, 0.02, 2.9, 4), metalMat, 0.98, 1.72, -2.04, tg);
+      add(new THREE.CylinderGeometry(0.02, 0.02, 2.55, 4), metalMat, -0.98, 1.58, -2.04, tg);
+
+      // 120mm JSW L/44 smoothbore cannon with thermal shroud & bore evacuator
+      this.gunPivot = new THREE.Group();
+      this.gunPivot.position.set(0, 0.42, 1.6);
+      tg.add(this.gunPivot);
+      this.barrelGroup = new THREE.Group();
+      this.gunPivot.add(this.barrelGroup);
+
+      const barrelGeo = new THREE.CylinderGeometry(0.088, 0.112, 5.25, 12);
+      barrelGeo.rotateX(Math.PI / 2);
+      add(barrelGeo, hullMat, 0, 0, 2.66, this.barrelGroup);
+
+      const sleeve = new THREE.CylinderGeometry(0.155, 0.155, 1.05, 12);
+      sleeve.rotateX(Math.PI / 2);
+      add(sleeve, darkMat, 0, 0, 0.58, this.barrelGroup);
+
+      const evac = new THREE.CylinderGeometry(0.165, 0.165, 0.82, 12);
+      evac.rotateX(Math.PI / 2);
+      add(evac, hullMat, 0, 0, 2.55, this.barrelGroup);
+
+      const mtip = new THREE.CylinderGeometry(0.108, 0.098, 0.2, 12);
+      mtip.rotateX(Math.PI / 2);
+      add(mtip, metalMat, 0, 0, 5.24, this.barrelGroup);
+      add(new THREE.CylinderGeometry(0.02, 0.02, 0.18, 6), metalMat, 0, 0.14, 5.2, this.barrelGroup);
+
+      const mgPipe = new THREE.CylinderGeometry(0.025, 0.03, 0.88, 8);
+      mgPipe.rotateX(Math.PI / 2);
+      add(mgPipe, metalMat, 0.32, 0.02, 0.62, this.gunPivot);
+
+      this.mgMuzzle = new THREE.Object3D();
+      this.mgMuzzle.position.set(0.32, 0.02, 1.12);
+      this.gunPivot.add(this.mgMuzzle);
+
+      this.muzzle = new THREE.Object3D();
+      this.muzzle.position.set(0, 0, 5.38);
+      this.barrelGroup.add(this.muzzle);
+
+      this.sightObj = new THREE.Object3D();
+      this.sightObj.position.set(0, 0.96, 1.02);
+      tg.add(this.sightObj);
+      this.binocObj = new THREE.Object3D();
+      this.binocObj.position.set(0, 1.76, -0.3);
+      tg.add(this.binocObj);
     } else if (isPtSau) {
       // Anti-Tank SPG (ПТ-САУ): squat low-profile turretless hull with massive steeply sloped fixed casemate,
       // long 130mm gun mounted in frontal embrasure, and textured dark-green barrel camo netting.
@@ -5189,6 +5388,8 @@ export class Tank {
         depthWrite: false,
         fog: false,
       });
+      this._reconFillMat = fillMat;
+      this._reconEdgeMat = edgeMat;
       const hullBoxes = getHullBoxesForTank(this.spec.id);
       for (let bi = 0; bi < hullBoxes.length; bi++) {
         const hb = hullBoxes[bi];
@@ -5271,7 +5472,9 @@ export class Tank {
                   ? 0x5c6348
                   : isK2
                     ? 0x4c5838
-                    : isMerkava4
+                    : isType10
+                      ? 0x3f4c2f
+                      : isMerkava4
                       ? 0x8d8a79
                       : isChallenger2
                         ? 0x4a5337
@@ -5289,9 +5492,9 @@ export class Tank {
     this._lodMat.color.g *= this.tint[1];
     this._lodMat.color.b *= this.tint[2];
     this._lodProxy = new THREE.Group();
-    const hullW = isMaus ? 3.7 : isMarder ? 2.65 : isArcher ? 2.75 : isKatyusha ? 2.35 : 3.35;
-    const hullH = isMaus ? 1.7 : isPtSau ? 0.92 : isSu14 ? 0.95 : isMarder ? 0.85 : isArcher ? 1.05 : isKatyusha ? 0.8 : 1.25;
-    const hullL = isMaus || isSu14 ? 8.8 : isArcher ? 9.0 : isKatyusha ? 7.6 : isMarder ? 5.3 : isT14 ? 8.1 : 6.9;
+    const hullW = isMaus ? 3.7 : isMarder ? 2.65 : isArcher ? 2.75 : isKatyusha ? 2.35 : isType10 ? 3.18 : 3.35;
+    const hullH = isMaus ? 1.7 : isPtSau ? 0.92 : isSu14 ? 0.95 : isMarder ? 0.85 : isArcher ? 1.05 : isKatyusha ? 0.8 : isType10 ? 1.06 : 1.25;
+    const hullL = isMaus || isSu14 ? 8.8 : isArcher ? 9.0 : isKatyusha ? 7.6 : isMarder ? 5.3 : isT14 ? 8.1 : isType10 ? 6.5 : 6.9;
     const lodHull = new THREE.Mesh(new THREE.BoxGeometry(hullW, hullH, hullL), this._lodMat);
     lodHull.position.set(0, hullH * 0.5 + 0.38, 0);
     this._lodProxy.add(lodHull);
@@ -5337,7 +5540,9 @@ export class Tank {
                       ? 1.6
                       : isK2
                         ? 1.58
-                        : isAbramsModern
+                        : isType10
+                          ? 1.46
+                          : isAbramsModern
                           ? 1.71
                           : isT14
                             ? 1.68
@@ -5446,6 +5651,7 @@ export class Tank {
     const isLeclerc = this.spec.id === 'leclerc';
     const isLeopard2A7V = this.spec.id === 'leopard2a7v';
     const isK2 = this.spec.id === 'k2';
+    const isType10 = this.spec.id === 'type10';
     const isM1A2Sep = this.spec.id === 'm1a2sep' || this.spec.id === 'm1a2sepv3';
     const isT14 = this.spec.id === 't14armata';
     const isPtSau = this.spec.id === 'pt_sau';
@@ -5476,7 +5682,9 @@ export class Tank {
                       ? 3.62
                       : isK2 || isPtSau || isLeopard2A4 || isGctAuf1 || isPaladin
                         ? 3.55
-                        : isMarder
+                        : isType10
+                          ? 3.36
+                          : isMarder
                           ? 2.65
                           : isLeclerc || isT62M || isZtz96a
                             ? 3.5
@@ -5487,7 +5695,7 @@ export class Tank {
                                 : isT90M
                                   ? 3.45
                                   : 3.2;
-    const W = isMaus ? 1.95 : isM1A2Sep ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : 1.8;
+    const W = isMaus ? 1.95 : isM1A2Sep ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : isType10 ? 1.72 : 1.8;
     const pose = computeHullGroundPose(x, z, this.heading, L, W, this.world.heightAt);
     this.slope = pose.slope;
     this._crestFlex = pose.crestFlex;
@@ -5550,13 +5758,15 @@ export class Tank {
                                         ? 1.55
                                         : this.spec.id === 'k2'
                                           ? 1.58
-                                          : 1.69;
+                                          : this.spec.id === 'type10'
+                                            ? 1.46
+                                            : 1.69;
     this.root.rotation.set(-this._pitchUp, this.heading, this._rollLeftUp);
-    this.hullGroup.rotation.x = this._springX;
+    this.hullGroup.rotation.x = this._springX + this._hydroTiltX;
     this.turretGroup.rotation.y = this.turretYaw;
     this.turretGroup.position.y = baseTurretY + this._turretLift;
     this.turretGroup.rotation.z = this._wreckTilt;
-    this.gunPivot.rotation.x = -this.gunElev - (this.stats.stabilized ? this._springX : 0);
+    this.gunPivot.rotation.x = -this.gunElev - (this.stats.stabilized ? this._springX : 0) - this._hydroTiltX;
     this.barrelGroup.position.z = this.spec.id === 'katyusha' ? 0 : -0.55 * this.recoil * this.recoil;
     if (this._lodProxy && this._lodProxy.visible) {
       this._lodTurret.rotation.y = this.turretYaw;
@@ -5580,6 +5790,7 @@ export class Tank {
     if (this.gunDownT > 0) this.gunDownT = Math.max(0, this.gunDownT - dt);
     if (this.shootAndScootT > 0) this.shootAndScootT = Math.max(0, this.shootAndScootT - dt);
     if (this.recentShotT > 0) this.recentShotT = Math.max(0, this.recentShotT - dt);
+    if (this.c4iSpottedT > 0) this.c4iSpottedT = Math.max(0, this.c4iSpottedT - dt);
 
     const overdrive = this.alive ? getOverdriveMultipliers(this.abilityState, st.ability) : { speedMult: 1, accelMult: 1, active: false };
     const scootActive = this.alive && this.shootAndScootT > 0 && st.shootAndScoot;
@@ -5736,6 +5947,11 @@ export class Tank {
     this._springV += acc * dt;
     this._springX += this._springV * dt;
 
+    // Active hydropneumatic stance visually pitches the hull toward barrel depression/elevation
+    const hydro = this.alive ? getHydropneumaticState(this.abilityState, st.ability) : { active: false, hullTiltRad: 0 };
+    const wantHydroTilt = hydro.active ? clamp(-this.gunElev * 0.45, -hydro.hullTiltRad, hydro.hullTiltRad) : 0;
+    this._hydroTiltX += (wantHydroTilt - this._hydroTiltX) * Math.min(1, dt * 6);
+
     if (this.reloadTimer > 0) this.reloadTimer = Math.max(0, this.reloadTimer - dt);
     if (this.alive) {
       stepMgState(this.mgState, st.mg, dt);
@@ -5837,6 +6053,7 @@ export class Tank {
     if (this.gunDownT > 0) this.gunDownT = Math.max(0, this.gunDownT - dt);
     if (this.shootAndScootT > 0) this.shootAndScootT = Math.max(0, this.shootAndScootT - dt);
     if (this.recentShotT > 0) this.recentShotT = Math.max(0, this.recentShotT - dt);
+    if (this.c4iSpottedT > 0) this.c4iSpottedT = Math.max(0, this.c4iSpottedT - dt);
     if (this.reloadTimer > 0) this.reloadTimer = Math.max(0, this.reloadTimer - dt);
     if (this.alive) {
       stepMgState(this.mgState, st.mg, dt);
@@ -6079,6 +6296,8 @@ export class Tank {
     if (!this.alive) return;
     const st = this.stats;
     const casemateLim = st.casemateTraverseRad;
+    const hydro = getHydropneumaticState(this.abilityState, st.ability);
+    const c4i = getC4iState(this.secondaryAbilityState, st.secondaryAbility);
     const next = stepTurretAngles({
       alive: this.alive,
       turretYaw: this.turretYaw,
@@ -6088,10 +6307,10 @@ export class Tank {
       rollLeftUp: this._rollLeftUp,
       aimYaw,
       aimElev,
-      traverseRate: st.traverseRate,
-      elevMin: st.elevMin,
-      elevMax: st.elevMax,
-      elevRate: st.elevRate,
+      traverseRate: st.traverseRate * c4i.aimRateMult,
+      elevMin: st.elevMin - hydro.depressBonusRad,
+      elevMax: st.elevMax + hydro.elevBonusRad,
+      elevRate: st.elevRate * c4i.aimRateMult,
       dt,
       yawMin: typeof casemateLim === 'number' ? -casemateLim : undefined,
       yawMax: typeof casemateLim === 'number' ? casemateLim : undefined,
@@ -6136,6 +6355,8 @@ export class Tank {
     this._burn = 26;
     this.setThermalHighlight(false, false);
     this.setReconHighlight(false, false);
+    this.setC4iHighlight(false, false);
+    this.c4iSpottedT = 0;
     this.hullMat.color.setRGB(0.12, 0.11, 0.1);
     if (this._lodMat) this._lodMat.color.setRGB(0.12, 0.11, 0.1);
     if (!this.spec.turretless) {
@@ -6149,11 +6370,26 @@ export class Tank {
 
   private _syncEmissiveOverlay(): void {
     if (this._reconActive) {
+      if (this._reconFillMat) this._reconFillMat.color.setHex(0xff2b20);
+      if (this._reconEdgeMat) this._reconEdgeMat.color.setHex(0xff3b30);
       this.hullMat.emissive.setHex(0xff2b20);
       this.hullMat.emissiveIntensity = 1.15;
       if (this._lodMat) {
         this._lodMat.emissive.setHex(0xff2b20);
         this._lodMat.emissiveIntensity = 1.25;
+      }
+      if (this._reconGroup) this._reconGroup.visible = true;
+      if (this._thermalFuelGroup) this._thermalFuelGroup.visible = false;
+      return;
+    }
+    if (this._c4iActive) {
+      if (this._reconFillMat) this._reconFillMat.color.setHex(0x2ef2ff);
+      if (this._reconEdgeMat) this._reconEdgeMat.color.setHex(0x52ffca);
+      this.hullMat.emissive.setHex(0x18e0d8);
+      this.hullMat.emissiveIntensity = 0.85;
+      if (this._lodMat) {
+        this._lodMat.emissive.setHex(0x18e0d8);
+        this._lodMat.emissiveIntensity = 0.95;
       }
       if (this._reconGroup) this._reconGroup.visible = true;
       if (this._thermalFuelGroup) this._thermalFuelGroup.visible = false;
@@ -6190,6 +6426,13 @@ export class Tank {
     const show = Boolean(active && isEnemy && this.alive);
     if (this._reconActive === show) return;
     this._reconActive = show;
+    this._syncEmissiveOverlay();
+  }
+
+  setC4iHighlight(active: boolean, isEnemy: boolean): void {
+    const show = Boolean(active && isEnemy && this.alive);
+    if (this._c4iActive === show) return;
+    this._c4iActive = show;
     this._syncEmissiveOverlay();
   }
 
@@ -6570,6 +6813,9 @@ export class Tank {
     if (this._shieldGroup) this._shieldGroup.visible = false;
     this.setThermalHighlight(false, false);
     this.setReconHighlight(false, false);
+    this.setC4iHighlight(false, false);
+    this.c4iSpottedT = 0;
+    this._hydroTiltX = 0;
     this.hullMat.color.setRGB(this.tint[0], this.tint[1], this.tint[2]);
     if (this._lodMat) {
       this._lodMat.color.setHex(this._lodBaseHex);
@@ -6736,7 +6982,9 @@ export class Tank {
   fire() {
     if (!this.alive || this.gunDownT > 0 || this.reloadTimer > 0) return null;
     const barrage = getBarrageMultipliers(this.secondaryAbilityState, this.stats.secondaryAbility);
-    const reloadDur = this.stats.reload * barrage.reloadMult;
+    const c4i = getC4iState(this.secondaryAbilityState, this.stats.secondaryAbility);
+    // Autoloader passive guarantees reload is never slowed by crew/loader state
+    const reloadDur = this.stats.reload * barrage.reloadMult * c4i.reloadMult;
     this.recoil = 1;
     this._springV -= 0.35;
     this.recentShotT = 4.5;
