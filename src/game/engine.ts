@@ -95,6 +95,7 @@ import {
   createSmokeRing,
   findNearestEnemyIndex,
   getC4iState,
+  isHero120ReconActive,
   isKatyushaReconActive,
   isKatyushaReconEnemyInRange,
   isKatyushaTargetInDeadZone,
@@ -2991,6 +2992,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     } else if (res.type === 'kstam_missile' && res.primed) {
       audio.play('dm63', tank.root.position, 0.55, true);
       showMsg(t('msgKstamPrimed'), '#ffd27a');
+    } else if (res.type === 'hero120_drone' && res.primed) {
+      audio.play('thermal', tank.root.position, 0.72, true);
+      showMsg(t('msgHero120Primed'), '#6eff6b');
     } else if (res.type === 'ambush_ap' && res.primed) {
       audio.play('dm63', tank.root.position, 0.65, true);
       showMsg(t('msgAmbushApPrimed'), '#ffd27a');
@@ -3098,6 +3102,12 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     } else if (res.type === 'c4i_fcs') {
       audio.play('thermal', tank.root.position, 0.82, true);
       showMsg(t('msgC4iActivated'), '#3df2ff');
+    } else if (res.type === 'strike_shield_overcharge') {
+      audio.play('trophyReflect', tank.root.position, 0.85, true);
+      showMsg(t('msgStrikeShieldActivated'), '#6eff6b');
+    }
+    if (netActive && res.type === 'strike_shield_overcharge') {
+      netHooks.onLocalAbility?.(res.type);
     }
   }
 
@@ -3110,7 +3120,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       tank.alive &&
       !spectating &&
       !matchEnded &&
-      abSpec?.type === 'kstam_missile' &&
+      (abSpec?.type === 'kstam_missile' || abSpec?.type === 'hero120_drone') &&
       tank.abilityState?.primed &&
       kstamLockProg >= lockDur - 1e-4 &&
       kstamLockTarget &&
@@ -3565,7 +3575,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       tank.alive &&
       mode !== 'binoc' &&
       !scoreboardOpen &&
-      tank.spec.ability?.type === 'kstam_missile' &&
+      (tank.spec.ability?.type === 'kstam_missile' || tank.spec.ability?.type === 'hero120_drone') &&
       tank.abilityState?.primed
     ) {
       kstamHolding = true;
@@ -3794,7 +3804,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
         scoreboardOpen ||
         mode === 'binoc' ||
         !tank.alive ||
-        tank.spec.ability?.type !== 'kstam_missile' ||
+        (tank.spec.ability?.type !== 'kstam_missile' && tank.spec.ability?.type !== 'hero120_drone') ||
         !tank.abilityState?.primed
       ) {
         return;
@@ -4759,18 +4769,27 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       el.apsBadge.classList.toggle('hidden', !apsVisible);
     }
     if (apsVisible && tank.apsState) {
-      const apsLbl = t('hudApsName');
+      const apsLbl = t(tank.spec.aps?.labelKey ?? 'hudApsName');
       if (apsLbl !== hudCache.apsLbl) {
         hudCache.apsLbl = apsLbl;
         el.apsBadgeLbl.textContent = apsLbl;
       }
-      const apsReady = tank.apsState.cooldown <= 0;
+      const maxCh = Math.max(1, Math.floor(tank.spec.aps?.maxCharges ?? 1));
+      const curCh = tank.apsState.charges ?? (tank.apsState.cooldown <= 0 ? maxCh : 0);
+      const apsReady = maxCh > 1 ? curCh > 0 : tank.apsState.cooldown <= 0;
       if (apsReady !== hudCache.apsReady) {
         hudCache.apsReady = apsReady;
         el.apsBadge.classList.toggle('ready', apsReady);
         el.apsBadge.classList.toggle('cooling', !apsReady);
       }
-      const apsTxt = apsReady ? t('hudApsReady') : t('hudApsCooldown', { t: tank.apsState.cooldown.toFixed(1) });
+      const apsTxt =
+        maxCh > 1
+          ? apsReady
+            ? `${curCh}/${maxCh}` + (tank.apsState.cooldown > 0 ? ` · ${tank.apsState.cooldown.toFixed(1)}s` : '')
+            : t('hudApsCooldown', { t: tank.apsState.cooldown.toFixed(1) })
+          : apsReady
+            ? t('hudApsReady')
+            : t('hudApsCooldown', { t: tank.apsState.cooldown.toFixed(1) });
       if (apsTxt !== hudCache.apsTxt) {
         hudCache.apsTxt = apsTxt;
         el.apsBadgeState.textContent = apsTxt;
@@ -4805,6 +4824,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       } else if (
         (abSpec.type === 'dm63_apfsds' ||
           abSpec.type === 'kstam_missile' ||
+          abSpec.type === 'hero120_drone' ||
           abSpec.type === 'ambush_ap' ||
           abSpec.type === 'coalition_barrage' ||
           abSpec.type === 'archer_mrsi' ||
@@ -4831,6 +4851,8 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
                 ? t('hudAbilityHydroStance', { key: abKeyStr })
                 : abSpec.type === 'kstam_missile'
                   ? t('hudAbilityKstam', { key: abKeyStr })
+                  : abSpec.type === 'hero120_drone'
+                    ? t('hudAbilityHero120', { key: abKeyStr })
                   : abSpec.type === 'afghanit_shield'
                     ? t('hudAbilityAfghanit', { key: abKeyStr })
                     : abSpec.type === 'trophy_reflect'
@@ -4878,7 +4900,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
             ? t('hudAbilityReconActive', { t: ab2St.activeRemaining.toFixed(1) })
             : ab2Spec.type === 'c4i_fcs'
               ? t('hudAbilityC4iActive', { t: ab2St.activeRemaining.toFixed(1) })
-              : t('hudAbilityBarrageActive', { t: ab2St.activeRemaining.toFixed(1) });
+              : ab2Spec.type === 'strike_shield_overcharge'
+                ? t('hudAbilityStrikeShieldActive', { t: ab2St.activeRemaining.toFixed(1) })
+                : t('hudAbilityBarrageActive', { t: ab2St.activeRemaining.toFixed(1) });
       } else if (ab2St.cooldownRemaining > 0.01) {
         ab2Mode = 'cooling';
         ab2StateShort = t('hudAbilityCooldown', { t: ab2St.cooldownRemaining.toFixed(1) });
@@ -4893,7 +4917,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
             ? t('hudAbility2KatyushaRecon', { key: ab2KeyStr })
             : ab2Spec.type === 'c4i_fcs'
               ? t('hudAbility2C4iFcs', { key: ab2KeyStr })
-              : t('hudAbility2Barrage', { key: ab2KeyStr });
+              : ab2Spec.type === 'strike_shield_overcharge'
+                ? t('hudAbility2StrikeShield', { key: ab2KeyStr })
+                : t('hudAbility2Barrage', { key: ab2KeyStr });
       if (ab2Lbl !== hudCache.ability2Lbl) {
         hudCache.ability2Lbl = ab2Lbl;
         el.ability2BadgeLbl.textContent = ab2Lbl;
@@ -5064,7 +5090,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
                   ? t('tBtnAbilityHydroStance', { state: abStateShort })
                   : abSpec.type === 'kstam_missile'
                     ? t('tBtnAbilityKstam', { state: abStateShort })
-                    : abSpec.type === 'afghanit_shield'
+                    : abSpec.type === 'hero120_drone'
+                      ? t('tBtnAbilityHero120', { state: abStateShort })
+                      : abSpec.type === 'afghanit_shield'
                       ? t('tBtnAbilityAfghanit', { state: abStateShort })
                       : abSpec.type === 'trophy_reflect'
                         ? t('tBtnAbilityTrophyReflect', { state: abStateShort })
@@ -5100,13 +5128,19 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
               ? t('tBtnAbilityKatyushaRecon', { state: ab2StateShort })
               : ab2Spec.type === 'c4i_fcs'
                 ? t('tBtnAbilityC4iFcs', { state: ab2StateShort })
-                : t('tBtnAbilityBarrage', { state: ab2StateShort });
+                : ab2Spec.type === 'strike_shield_overcharge'
+                  ? t('tBtnAbilityStrikeShield', { state: ab2StateShort })
+                  : t('tBtnAbilityBarrage', { state: ab2StateShort });
         if (tAb2Txt !== hudCache.tAbility2Txt) {
           hudCache.tAbility2Txt = tAb2Txt;
           el.tBtnAbility2.textContent = tAb2Txt;
         }
       }
-      const kstamHoldVis = !!(abilityVisible && abSpec?.type === 'kstam_missile' && abSt?.primed);
+      const kstamHoldVis = !!(
+        abilityVisible &&
+        (abSpec?.type === 'kstam_missile' || abSpec?.type === 'hero120_drone') &&
+        abSt?.primed
+      );
       if (kstamHoldVis !== hudCache.tKstamHoldVisible) {
         hudCache.tKstamHoldVisible = kstamHoldVis;
         el.tBtnKstamLock.classList.toggle('hidden', !kstamHoldVis);
@@ -7488,19 +7522,31 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       state === 'play' && tank.alive && !spectating && !matchEnded && !hangarOpen
         ? getC4iState(tank.secondaryAbilityState, tank.spec.secondaryAbility)
         : { active: false, spotRange: 0 };
+    const heroReconOn =
+      state === 'play' &&
+      tank.alive &&
+      !spectating &&
+      !matchEnded &&
+      !hangarOpen &&
+      isHero120ReconActive(tank.abilityState, tank.spec.ability);
+    const activeSpotRange = c4iSt.active
+      ? c4iSt.spotRange
+      : heroReconOn
+        ? (tank.spec.ability?.spotRange ?? 950)
+        : 0;
     for (let i = 0; i < allTanksList.length; i++) {
       const tk = allTanksList[i];
-      if (!c4iSt.active || tk === tank || tk.team === tank.team || !tk.alive) {
+      if (activeSpotRange <= 0 || tk === tank || tk.team === tank.team || !tk.alive) {
         tk.setC4iHighlight(false, false);
       } else {
         const d = tk.root.position.distanceTo(tank.root.position);
-        const inRange = d <= c4iSt.spotRange;
+        const inRange = d <= activeSpotRange;
         tk.setC4iHighlight(inRange, true);
         if (inRange) tk.c4iSpottedT = Math.max(tk.c4iSpottedT, 3.0);
       }
     }
 
-    // KSTAM Top-Attack hold-to-lock loop
+    // KSTAM / HERO 120 Top-Attack hold-to-lock loop
     const kstamCanHold =
       state === 'play' &&
       tank.alive &&
@@ -7508,7 +7554,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       !matchEnded &&
       mode !== 'binoc' &&
       !scoreboardOpen &&
-      tank.spec.ability?.type === 'kstam_missile' &&
+      (tank.spec.ability?.type === 'kstam_missile' || tank.spec.ability?.type === 'hero120_drone') &&
       Boolean(tank.abilityState?.primed) &&
       kstamHolding;
     if (kstamCanHold) {
@@ -7940,10 +7986,10 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     }
     if (shot.kind === 'kstam') {
       const ab = rig.tank.spec.ability;
-      if (!ab || ab.type !== 'kstam_missile' || !rig.tank.abilityState) return;
+      if (!ab || (ab.type !== 'kstam_missile' && ab.type !== 'hero120_drone') || !rig.tank.abilityState) return;
       if (rig.tank.abilityState.cooldownRemaining > NET_ABILITY_COOLDOWN_TOLERANCE_SEC) return;
       rig.tank.abilityState.primed = false;
-      rig.tank.abilityState.cooldownRemaining = ab.cooldown ?? 18;
+      rig.tank.abilityState.cooldownRemaining = ab.cooldown ?? (ab.type === 'hero120_drone' ? 22 : 18);
       rig.tank.recoil = 1;
       const target = netTankByUidOrBot(shot.targetUid, shot.targetBotIndex);
       const targetPoint = target

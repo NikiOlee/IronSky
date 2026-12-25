@@ -74,6 +74,8 @@ export interface TankSpec {
   autoloader?: boolean;
   /** Низкий силуэт и улучшенная маскировка по сравнению с тяжёлыми ОБТ. */
   lowSilhouette?: boolean;
+  /** Калибр 130 мм Rh-130 L/52: повышенный шанс критического урона и пробитие разнесённой брони. */
+  heavyCaliber130?: boolean;
   /** Если true, стоимость в серебре фиксирована и не пересчитывается кривой баланса. */
   fixedPrice?: boolean;
   /** Множитель входящего урона по необитаемой башне (например 0.65 = -35% урона). */
@@ -1124,6 +1126,89 @@ export const TANK_CATALOG: Record<string, TankSpec> = {
       spread: 0.0038,
     },
   },
+  kf51panther: {
+    id: 'kf51panther',
+    name: 'KF51 Panther',
+    role: 'Штурмовой ОБТ нового поколения',
+    country: 'Германия',
+    gunName: '130-мм гладкоствольная Rh-130 L/52',
+    description:
+      'Топовый немецкий штурмовой ОБТ нового поколения с комбинированной и динамической бронёй, мощнейшей 130-мм гладкоствольной пушкой Rh-130 L/52 (повышенный критический урон и пробитие разнесённой брони), кормовым автоматом заряжания (2.8 с), панорамными прицелами, [E] барражирующим боеприпасом HERO 120 (разведка целей за укрытиями и удар сверху в крышу) и комплексом активной защиты STRIKE-Shield (3 перехвата с перезарядкой + [G] импульсный купол на 5 с).',
+    priceSilver: 450000,
+    fixedPrice: true,
+    maxSpeedKmh: 72,
+    maxSpeed: 72 / 3.6,
+    maxReverse: 10.5,
+    traverseRate: 42 * DEG,
+    elevRate: 24 * DEG,
+    elevMin: -9 * DEG,
+    elevMax: 20 * DEG,
+    reload: 2.8,
+    muzzleVelocity: 1020,
+    maxRange: 1550,
+    caliber: 0.13,
+    penetrationMm: 510,
+    maxHp: 225,
+    gunDamage: 185,
+    frontDamageReduction: 52,
+    frontDamageRange: [12, 18],
+    bossDamageCoef: 2.85,
+    accelBoost: 1.52,
+    pivotBoost: 1.28,
+    stabilized: true,
+    autoloader: true,
+    heavyCaliber130: true,
+    visionRangeMult: 1.28,
+    aps: {
+      cooldownMin: 10,
+      cooldownMax: 12,
+      interceptRadius: 7.5,
+      maxCharges: 3,
+      labelKey: 'hudApsStrikeShield',
+    },
+    ability: {
+      type: 'hero120_drone',
+      key: 'E',
+      cooldown: 22,
+      duration: 10,
+      lockDuration: 1.0,
+      damage: 420,
+      splashRadius: 9,
+      spotRange: 950,
+    },
+    secondaryAbility: {
+      type: 'strike_shield_overcharge',
+      key: 'G',
+      cooldown: 24,
+      duration: 5,
+    },
+    armor: {
+      hullFront: 340,
+      hullSide: 120,
+      hullRear: 52,
+      deck: 28,
+      turretFront: 420,
+      turretSide: 160,
+      turretRear: 68,
+      turretTop: 30,
+    },
+    damage: {
+      front: 15,
+      sideRear: 185,
+      fuel: 999,
+    },
+    mg: {
+      name: '12.7-мм RMG 50 + 7.62-мм MG3',
+      damage: 1.05,
+      fireRate: 15,
+      magSize: 220,
+      totalAmmo: 880,
+      reloadTime: 2.4,
+      muzzleVelocity: 950,
+      maxRange: 580,
+      spread: 0.004,
+    },
+  },
   pt_sau: {
     id: 'pt_sau',
     name: 'Противотанковая САУ',
@@ -1822,6 +1907,10 @@ export function getTankPowerBreakdown(spec: TankSpec): TankPowerBreakdown {
         return 140;
       case 'c4i_fcs':
         return 165;
+      case 'hero120_drone':
+        return 235;
+      case 'strike_shield_overcharge':
+        return 210;
       default:
         return 0;
     }

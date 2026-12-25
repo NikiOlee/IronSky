@@ -18,6 +18,7 @@ export interface ShellInfo {
   fixedDamage?: number;
   ignoreAps?: boolean;
   isHe?: boolean;
+  heavyCaliber130?: boolean;
 }
 
 export type HitPart = 'hull' | 'turret' | 'trackL' | 'trackR' | 'barrel' | 'fuel';
@@ -162,7 +163,8 @@ export function resolveHit(
     return { result: 'ricochet', damage: 0, base, angleDeg: angle / DEG };
   }
 
-  const effective = base / Math.max(cos, 0.05);
+  const isHeavy130 = Boolean(shell.heavyCaliber130);
+  const effective = (base / Math.max(cos, 0.05)) * (isHeavy130 ? 0.85 : 1);
   if (pen < effective) {
     return { result: 'nopen', damage: 0, base, effective, pen, angleDeg: angle / DEG };
   }
@@ -173,14 +175,15 @@ export function resolveHit(
       ? spec.turretDamageMult
       : 1;
   const heOpenTopMult = shell.isHe && spec.openTopHeMult ? spec.openTopHeMult : 1;
+  const heavyCritMult = isHeavy130 ? 1.12 : 1;
 
   // Frontal penetration: reduced by target's frontal armor protection
   if (isFront) {
     const rawFrontDmg = computeFrontDamage(baseGunDamage, maxPen, spec);
-    const scaledFront = Math.round(rawFrontDmg * heOpenTopMult);
+    const scaledFront = Math.round(rawFrontDmg * heOpenTopMult * heavyCritMult);
     const frontDmg = turretMult < 1 ? Math.max(8, Math.round(scaledFront * turretMult)) : scaledFront;
     return {
-      result: 'pen',
+      result: isHeavy130 ? 'crit' : 'pen',
       damage: frontDmg,
       base,
       effective,
@@ -192,10 +195,10 @@ export function resolveHit(
 
   // Side / rear / roof penetration: full base damage from the attacker's gun (boosted on fragile SPG flanks & open-top HE, reduced on unmanned turrets)
   const flankMult = !isTop || isRear ? (spec.sideRearDamageMult ?? 1) : 1;
-  const rawSideDmg = Math.round(baseGunDamage * flankMult * heOpenTopMult);
+  const rawSideDmg = Math.round(baseGunDamage * flankMult * heOpenTopMult * heavyCritMult);
   const finalDmg = turretMult < 1 ? Math.max(10, Math.round(rawSideDmg * turretMult)) : rawSideDmg;
   return {
-    result: 'pen',
+    result: isHeavy130 ? 'crit' : 'pen',
     damage: finalDmg,
     base,
     effective,

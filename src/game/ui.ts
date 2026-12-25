@@ -1592,7 +1592,10 @@ export function createUI(h: UIHandlers) {
     | 'autoloader'
     | 'vision_recon'
     | 'hydropneumatic_stance'
-    | 'c4i_fcs';
+    | 'c4i_fcs'
+    | 'heavy_caliber_130'
+    | 'hero120_drone'
+    | 'strike_shield_overcharge';
 
   const ABILITY_SVGS: Record<AbilityIconId, string> = {
     trophy_aps:
@@ -1647,6 +1650,12 @@ export function createUI(h: UIHandlers) {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 18 18-6"/><path d="M5 13 17 8.5l1.5 2.5-12 4.5z"/><circle cx="7" cy="15.8" r="1.4"/><circle cx="12" cy="13.9" r="1.4"/><circle cx="17" cy="12" r="1.4"/><path d="M4 6v4M2.5 8.5 4 10l1.5-1.5M20 5v4M18.5 6.5 20 5l1.5 1.5"/></svg>',
     c4i_fcs:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><path d="m17.5 6.5 2.5-2.5M4 20l2.5-2.5"/></svg>',
+    heavy_caliber_130:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h11l6 2-6 2H3z"/><path d="M6 10V7M10 10V7M6 14v3M10 14v3"/><path d="m17 6 3 2M17 18l3-2"/></svg>',
+    hero120_drone:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="M4 10l8-3 8 3-8 2z"/><path d="M8 14l4 6 4-6"/><circle cx="12" cy="10" r="1.4" fill="currentColor"/></svg>',
+    strike_shield_overcharge:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v5c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/><path d="m12 7-3 5h3l-1 5 4-6h-3z"/></svg>',
   };
 
   interface HangarAbilityCard {
@@ -1687,12 +1696,15 @@ export function createUI(h: UIHandlers) {
     const abKey = keyName(settings.keys.ability).toUpperCase();
 
     if (spec.aps) {
+      const isStrikeShield = spec.aps.labelKey === 'hudApsStrikeShield';
       passiveCards.push({
         icon: 'trophy_aps',
-        title: t('hangarAbTrophyApsTitle'),
+        title: isStrikeShield ? t('hangarAbStrikeShieldTitle') : t('hangarAbTrophyApsTitle'),
         badge: t('hangarAbBadgePassive'),
-        desc: t('hangarAbTrophyApsDesc'),
-        accent: 'cyan',
+        desc: isStrikeShield
+          ? t('hangarAbStrikeShieldDesc', { charges: spec.aps.maxCharges ?? 3 })
+          : t('hangarAbTrophyApsDesc'),
+        accent: isStrikeShield ? 'emerald' : 'cyan',
       });
     }
     if (spec.adaptiveSuspension && spec.ability?.type !== 'hydropneumatic_stance') {
@@ -1774,6 +1786,15 @@ export function createUI(h: UIHandlers) {
           pct: Math.round((spec.visionRangeMult - 1) * 100),
         }),
         accent: 'emerald',
+      });
+    }
+    if (spec.heavyCaliber130) {
+      passiveCards.push({
+        icon: 'heavy_caliber_130',
+        title: t('hangarAbHeavyCaliber130Title'),
+        badge: t('hangarAbBadgePassive'),
+        desc: t('hangarAbHeavyCaliber130Desc'),
+        accent: 'amber',
       });
     }
     if (spec.shootAndScoot) {
@@ -1934,6 +1955,24 @@ export function createUI(h: UIHandlers) {
             badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
             desc: t('hangarAbC4iFcsDesc'),
             accent: 'cyan',
+          });
+          break;
+        case 'hero120_drone':
+          activeCards.push({
+            icon: 'hero120_drone',
+            title: t('hangarAbHero120Title'),
+            badge: t('hangarAbBadgeKstam', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbHero120Desc'),
+            accent: 'amber',
+          });
+          break;
+        case 'strike_shield_overcharge':
+          activeCards.push({
+            icon: 'strike_shield_overcharge',
+            title: t('hangarAbStrikeShieldOverchargeTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbStrikeShieldOverchargeDesc'),
+            accent: 'emerald',
           });
           break;
       }

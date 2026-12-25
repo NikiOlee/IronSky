@@ -17,6 +17,7 @@ export const SERVER_TANK_PRICES: Record<string, number> = {
   m1a2sep: 120000,
   type10: 240000,
   m1a2sepv3: 390000,
+  kf51panther: 450000,
 };
 
 export interface ServerModeRewardCap {

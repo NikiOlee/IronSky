@@ -32,6 +32,7 @@ import {
   getHydropneumaticState,
   getOverdriveMultipliers,
   isAfghanitActive,
+  isStrikeShieldOverchargeActive,
   isTrophyReflectActive,
   resetAbilityState,
   stepAbilityState,
@@ -181,6 +182,7 @@ function camoTexture(
     | 'desertTan'
     | 'rokK2'
     | 'japanJgsdf'
+    | 'kf51Panther'
     | 'spgDarkGreen' = 'soviet',
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -215,9 +217,11 @@ function camoTexture(
                               ? '#4c5838'
                               : variant === 'japanJgsdf'
                                 ? '#3f4c2f'
-                                : variant === 'spgDarkGreen'
-                                  ? '#2e3e24'
-                                  : '#4e5b34';
+                                : variant === 'kf51Panther'
+                                  ? '#343c35'
+                                  : variant === 'spgDarkGreen'
+                                    ? '#2e3e24'
+                                    : '#4e5b34';
   g.fillRect(0, 0, 128, 128);
   const cols =
     variant === 'american'
@@ -248,9 +252,11 @@ function camoTexture(
                               ? ['#a59369', '#493424', '#1d201c', '#576440']
                               : variant === 'japanJgsdf'
                                 ? ['#513c26', '#2d3720', '#5a452d', '#344126']
-                                : variant === 'spgDarkGreen'
-                                  ? ['#222e1b', '#384a2d', '#1a2415', '#324227']
-                                  : ['#384324', '#6b6f3f', '#2d371c', '#5e653a'];
+                                : variant === 'kf51Panther'
+                                  ? ['#202622', '#737f52', '#475142', '#171b19']
+                                  : variant === 'spgDarkGreen'
+                                    ? ['#222e1b', '#384a2d', '#1a2415', '#324227']
+                                    : ['#384324', '#6b6f3f', '#2d371c', '#5e653a'];
   for (let i = 0; i < 28; i++) {
     g.fillStyle = cols[i % cols.length];
     g.beginPath();
@@ -664,7 +670,7 @@ export class Tank {
     this.stats = this.spec;
     this._lastReloadDuration = this.spec.reload;
     this.mgState = createMgState(this.spec.mg);
-    this.apsState = this.spec.aps ? createApsState() : null;
+    this.apsState = this.spec.aps ? createApsState(this.spec.aps) : null;
     this.abilityState = this.spec.ability ? createAbilityState() : null;
     this.secondaryAbilityState = this.spec.secondaryAbility ? createAbilityState() : null;
     this.name = opts.name || this.spec.name;
@@ -752,6 +758,7 @@ export class Tank {
     const isLeopard2A7V = this.spec.id === 'leopard2a7v';
     const isK2 = this.spec.id === 'k2';
     const isType10 = this.spec.id === 'type10';
+    const isKf51 = this.spec.id === 'kf51panther';
     const isM1A2Sep = this.spec.id === 'm1a2sep';
     const isT14 = this.spec.id === 't14armata';
     const isM1A2SepV3 = this.spec.id === 'm1a2sepv3';
@@ -788,7 +795,9 @@ export class Tank {
                               ? 'rokK2'
                               : isType10
                                 ? 'japanJgsdf'
-                                : isT14
+                                : isKf51
+                                  ? 'kf51Panther'
+                                  : isT14
                                 ? 'russianArmata'
                                 : isAbramsModern || isPaladin
                                   ? 'desertTan'
@@ -823,7 +832,7 @@ export class Tank {
                     ? 0.78
                     : isChallenger2 || isLeclerc || isK2 || isType10 || isGctAuf1 || isArcher
                       ? 0.72
-                      : isLeopard2A4 || isLeopard2A7V
+                      : isLeopard2A4 || isLeopard2A7V || isKf51
                         ? 0.66
                         : isT72B3 || isT90M || isKoalitsiya
                           ? 0.68
@@ -845,7 +854,7 @@ export class Tank {
                   ? 0.22
                   : isChallenger2 || isLeclerc || isK2 || isType10 || isGctAuf1 || isArcher
                     ? 0.24
-                    : isLeopard2A4 || isLeopard2A7V
+                    : isLeopard2A4 || isLeopard2A7V || isKf51
                       ? 0.3
                       : isT72B3 || isT90M || isKoalitsiya
                         ? 0.28
@@ -902,7 +911,7 @@ export class Tank {
                     ? 0x747161
                     : isChallenger2
                       ? 0x434b31
-                      : isLeopard2A7V
+                      : isLeopard2A7V || isKf51
                         ? 0x3b482e
                         : isLeclerc || isGctAuf1
                           ? 0x3e4b2e
@@ -3921,6 +3930,187 @@ export class Tank {
       this.binocObj = new THREE.Object3D();
       this.binocObj.position.set(0, 1.76, -0.3);
       tg.add(this.binocObj);
+    } else if (isKf51) {
+      // KF51 Panther (Rheinmetall, Germany): heavy next-gen MBT with wide composite glacis,
+      // heavy ERA side skirts, angular turret with STRIKE-Shield radar panels, 4-cell HERO 120
+      // loitering munition launcher pod, panoramic sights & massive 130mm Rh-130 L/52 cannon
+      const hull = new THREE.Mesh(
+        prism(
+          [
+            [-3.72, 0.44],
+            [3.38, 0.44],
+            [3.88, 0.94],
+            [2.16, 1.66],
+            [-3.6, 1.66],
+            [-3.78, 1.12],
+          ],
+          3.16,
+        ),
+        hullMat,
+      );
+      this.hullGroup.add(hull);
+
+      // Sloped composite glacis armor plate, driver optics, headlights, engine deck & rear grilles
+      add(new THREE.BoxGeometry(2.58, 0.18, 0.92), darkMat, 0, 1.38, 2.95);
+      add(new THREE.BoxGeometry(0.62, 0.09, 0.4), darkMat, 0.56, 1.68, 2.02);
+      add(new THREE.BoxGeometry(0.24, 0.14, 0.16), metalMat, 1.18, 1.24, 3.55);
+      add(new THREE.BoxGeometry(0.24, 0.14, 0.16), metalMat, -1.18, 1.24, 3.55);
+      add(new THREE.BoxGeometry(2.38, 0.08, 2.06), darkMat, 0, 1.69, -2.35);
+      add(new THREE.BoxGeometry(2.04, 0.34, 0.16), fuelMat, 0, 1.24, -3.72);
+      for (const sx of [-1, 1]) {
+        // Armored side fenders + thick composite/ERA flank skirt panels
+        add(new THREE.BoxGeometry(0.6, 0.075, 7.26), hullMat, sx * 1.88, 1.22, 0.02);
+        add(new THREE.BoxGeometry(0.11, 0.52, 7.05), hullMat, sx * 2.22, 0.9, 0.0);
+        for (let bi = 0; bi < 6; bi++) {
+          const heavy = bi < 3;
+          add(new THREE.BoxGeometry(heavy ? 0.14 : 0.1, 0.44, 1.04), heavy ? hullMat : darkMat, sx * 2.3, 0.92, 2.66 - bi * 1.08);
+        }
+        add(new THREE.BoxGeometry(0.3, 0.3, 1.68), fuelMat, sx * 1.66, 1.36, -2.42);
+      }
+
+      const kfTracks = buildTankTracks(
+        this.hullGroup,
+        {
+          trackX: 1.88,
+          trackWidth: 0.6,
+          beltThickness: 0.058,
+          wheelY: 0.45,
+          wheelR: 0.4,
+          wheelPositionsZ: [-2.85, -1.72, -0.58, 0.56, 1.7, 2.84],
+          idlerZ: 3.54,
+          idlerY: 0.72,
+          idlerR: 0.29,
+          sprocketZ: -3.56,
+          sprocketY: 0.7,
+          sprocketR: 0.31,
+          returnRollersZ: [-2.28, -0.58, 1.12, 2.84],
+          returnRollerR: 0.11,
+          sprocketTeeth: 12,
+          fenderY: 1.22,
+          mudguardFrontZ: 3.82,
+          mudguardRearZ: -3.76,
+        },
+        { hullMat, darkMat, metalMat },
+      );
+      this.tracks.push(...kfTracks.tracks);
+      this.wheels.push(...kfTracks.wheels);
+
+      // Next-gen angular Panther turret with rear autoloader bustle
+      this.turretGroup = new THREE.Group();
+      this.turretGroup.position.set(0, 1.68, 0.05);
+      this.hullGroup.add(this.turretGroup);
+      const tg = this.turretGroup;
+      add(new THREE.CylinderGeometry(1.42, 1.48, 0.08, 22), darkMat, 0, 0.04, -0.02, tg);
+
+      const tBody = new THREE.Mesh(
+        prism(
+          [
+            [-2.96, 0.06],
+            [1.24, 0.06],
+            [1.92, 0.48],
+            [1.08, 1.08],
+            [-2.82, 1.08],
+            [-3.02, 0.56],
+          ],
+          3.02,
+        ),
+        hullMat,
+      );
+      tg.add(tBody);
+
+      // Heavy angular wedge cheeks + flank composite boxes + STRIKE-Shield radar panels
+      const kfCheekGeo = prism(
+        [
+          [-0.22, 0.08],
+          [1.56, 0.48],
+          [0.14, 1.02],
+        ],
+        1.06,
+      );
+      for (const sx of [-1, 1]) {
+        const wc = new THREE.Mesh(kfCheekGeo, hullMat);
+        wc.position.set(sx * 0.98, 0.02, 1.12);
+        wc.rotation.y = -sx * 0.22;
+        tg.add(wc);
+        add(new THREE.BoxGeometry(0.24, 0.68, 2.75), hullMat, sx * 1.62, 0.56, -0.64, tg);
+        // STRIKE-Shield APS radar flat arrays (front & rear corners)
+        add(new THREE.BoxGeometry(0.18, 0.26, 0.44), darkMat, sx * 1.72, 0.72, 0.92, tg);
+        add(new THREE.BoxGeometry(0.16, 0.24, 0.4), darkMat, sx * 1.72, 0.72, -1.85, tg);
+        add(new THREE.BoxGeometry(0.05, 0.14, 0.28), metalMat, sx * 1.81, 0.72, 0.92, tg);
+      }
+
+      // German Bundeswehr cross emblem on turret flanks
+      addEmblem('germany_cross', 1.76, 0.56, -0.62, Math.PI / 2, tg, 0.48);
+      addEmblem('germany_cross', -1.76, 0.56, -0.62, -Math.PI / 2, tg, 0.48);
+
+      // 4-cell HERO 120 loitering munition launcher pod recessed on rear-left turret roof
+      const heroPod = new THREE.Group();
+      heroPod.position.set(-0.78, 1.16, -1.68);
+      heroPod.rotation.x = 0.26;
+      add(new THREE.BoxGeometry(0.86, 0.36, 1.32), darkMat, 0, 0, 0, heroPod);
+      for (const ox of [-0.21, 0.21]) {
+        for (const oy of [-0.07, 0.08]) {
+          add(new THREE.BoxGeometry(0.32, 0.12, 0.1), metalMat, ox, oy, 0.64, heroPod);
+        }
+      }
+      tg.add(heroPod);
+
+      // Panoramic commander sight, gunner sight, roof RCWS (RMG 50), hatches, rear rack & whip antennas
+      add(new THREE.BoxGeometry(0.82, 0.58, 0.52), hullMat, 0, 0.52, 1.74, tg);
+      add(new THREE.CylinderGeometry(0.24, 0.27, 0.4, 12), darkMat, 0.68, 1.24, 0.36, tg);
+      add(new THREE.BoxGeometry(0.46, 0.32, 0.48), darkMat, -0.68, 1.2, 0.94, tg);
+      add(new THREE.CylinderGeometry(0.32, 0.36, 0.14, 12), hullMat, 0.62, 1.12, -0.38, tg);
+      add(new THREE.CylinderGeometry(0.28, 0.32, 0.14, 12), hullMat, -0.62, 1.12, -0.38, tg);
+      add(new THREE.BoxGeometry(0.36, 0.24, 0.46), darkMat, 0.62, 1.28, -0.95, tg);
+      const rmgPipe = new THREE.CylinderGeometry(0.028, 0.032, 1.06, 8);
+      rmgPipe.rotateX(Math.PI / 2);
+      add(rmgPipe, metalMat, 0.62, 1.32, -0.36, tg);
+      add(new THREE.BoxGeometry(2.38, 0.48, 0.4), darkMat, 0, 0.56, -3.02, tg);
+      add(new THREE.CylinderGeometry(0.02, 0.02, 3.05, 4), metalMat, 1.16, 1.92, -2.35, tg);
+      add(new THREE.CylinderGeometry(0.02, 0.02, 2.75, 4), metalMat, -1.16, 1.78, -2.35, tg);
+
+      // Massive 130-mm smoothbore Rh-130 L/52 cannon
+      this.gunPivot = new THREE.Group();
+      this.gunPivot.position.set(0, 0.52, 1.88);
+      tg.add(this.gunPivot);
+      this.barrelGroup = new THREE.Group();
+      this.gunPivot.add(this.barrelGroup);
+
+      const barrelGeo = new THREE.CylinderGeometry(0.118, 0.145, 6.25, 14);
+      barrelGeo.rotateX(Math.PI / 2);
+      add(barrelGeo, hullMat, 0, 0, 3.16, this.barrelGroup);
+
+      const sleeve = new THREE.CylinderGeometry(0.195, 0.195, 1.4, 14);
+      sleeve.rotateX(Math.PI / 2);
+      add(sleeve, darkMat, 0, 0, 0.72, this.barrelGroup);
+
+      const evac = new THREE.CylinderGeometry(0.205, 0.205, 0.98, 14);
+      evac.rotateX(Math.PI / 2);
+      add(evac, hullMat, 0, 0, 2.96, this.barrelGroup);
+
+      const mtip = new THREE.CylinderGeometry(0.142, 0.132, 0.24, 14);
+      mtip.rotateX(Math.PI / 2);
+      add(mtip, metalMat, 0, 0, 6.24, this.barrelGroup);
+      add(new THREE.CylinderGeometry(0.024, 0.024, 0.22, 6), metalMat, 0, 0.17, 6.18, this.barrelGroup);
+
+      const mgPipe = new THREE.CylinderGeometry(0.028, 0.032, 0.94, 8);
+      mgPipe.rotateX(Math.PI / 2);
+      add(mgPipe, metalMat, 0.36, 0.02, 0.7, this.gunPivot);
+
+      this.mgMuzzle = new THREE.Object3D();
+      this.mgMuzzle.position.set(0.36, 0.02, 1.18);
+      this.gunPivot.add(this.mgMuzzle);
+
+      this.muzzle = new THREE.Object3D();
+      this.muzzle.position.set(0, 0, 6.46);
+      this.barrelGroup.add(this.muzzle);
+
+      this.sightObj = new THREE.Object3D();
+      this.sightObj.position.set(0, 1.18, 1.14);
+      tg.add(this.sightObj);
+      this.binocObj = new THREE.Object3D();
+      this.binocObj.position.set(0, 1.98, -0.35);
+      tg.add(this.binocObj);
     } else if (isPtSau) {
       // Anti-Tank SPG (ПТ-САУ): squat low-profile turretless hull with massive steeply sloped fixed casemate,
       // long 130mm gun mounted in frontal embrasure, and textured dark-green barrel camo netting.
@@ -5420,9 +5610,9 @@ export class Tank {
       this.hullGroup.add(rGrp);
     }
 
-    // Active defensive perimeter shield aura (Afghanit for T-14 / Trophy Reflect for SEPv3)
-    if (isT14 || isM1A2SepV3) {
-      const shieldHex = isT14 ? 0x42f0ff : 0xffcb45;
+    // Active defensive perimeter shield aura (Afghanit for T-14 / Trophy Reflect for SEPv3 / STRIKE-Shield for KF51)
+    if (isT14 || isM1A2SepV3 || isKf51) {
+      const shieldHex = isT14 ? 0x42f0ff : isKf51 ? 0x6eff6b : 0xffcb45;
       this._shieldRingMat = new THREE.MeshBasicMaterial({
         color: shieldHex,
         transparent: true,
@@ -5474,27 +5664,29 @@ export class Tank {
                     ? 0x4c5838
                     : isType10
                       ? 0x3f4c2f
-                      : isMerkava4
-                      ? 0x8d8a79
-                      : isChallenger2
-                        ? 0x4a5337
-                        : isLeclerc || isGctAuf1
-                          ? 0x3c4d2b
-                          : isLeopard2A7V
-                            ? 0x35452a
-                            : isLeopard2A4
-                              ? 0x435032
-                              : isM60 || isM1A1
-                                ? 0x585c3a
-                                : 0x46542e;
+                      : isKf51
+                        ? 0x343c35
+                        : isMerkava4
+                        ? 0x8d8a79
+                        : isChallenger2
+                          ? 0x4a5337
+                          : isLeclerc || isGctAuf1
+                            ? 0x3c4d2b
+                            : isLeopard2A7V
+                              ? 0x35452a
+                              : isLeopard2A4
+                                ? 0x435032
+                                : isM60 || isM1A1
+                                  ? 0x585c3a
+                                  : 0x46542e;
     this._lodMat = new THREE.MeshLambertMaterial({ color: this._lodBaseHex });
     this._lodMat.color.r *= this.tint[0];
     this._lodMat.color.g *= this.tint[1];
     this._lodMat.color.b *= this.tint[2];
     this._lodProxy = new THREE.Group();
-    const hullW = isMaus ? 3.7 : isMarder ? 2.65 : isArcher ? 2.75 : isKatyusha ? 2.35 : isType10 ? 3.18 : 3.35;
-    const hullH = isMaus ? 1.7 : isPtSau ? 0.92 : isSu14 ? 0.95 : isMarder ? 0.85 : isArcher ? 1.05 : isKatyusha ? 0.8 : isType10 ? 1.06 : 1.25;
-    const hullL = isMaus || isSu14 ? 8.8 : isArcher ? 9.0 : isKatyusha ? 7.6 : isMarder ? 5.3 : isT14 ? 8.1 : isType10 ? 6.5 : 6.9;
+    const hullW = isMaus ? 3.7 : isMarder ? 2.65 : isArcher ? 2.75 : isKatyusha ? 2.35 : isType10 ? 3.18 : isKf51 ? 3.56 : 3.35;
+    const hullH = isMaus ? 1.7 : isPtSau ? 0.92 : isSu14 ? 0.95 : isMarder ? 0.85 : isArcher ? 1.05 : isKatyusha ? 0.8 : isType10 ? 1.06 : isKf51 ? 1.28 : 1.25;
+    const hullL = isMaus || isSu14 ? 8.8 : isArcher ? 9.0 : isKatyusha ? 7.6 : isMarder ? 5.3 : isT14 ? 8.1 : isType10 ? 6.5 : isKf51 ? 7.5 : 6.9;
     const lodHull = new THREE.Mesh(new THREE.BoxGeometry(hullW, hullH, hullL), this._lodMat);
     lodHull.position.set(0, hullH * 0.5 + 0.38, 0);
     this._lodProxy.add(lodHull);
@@ -5542,7 +5734,9 @@ export class Tank {
                         ? 1.58
                         : isType10
                           ? 1.46
-                          : isAbramsModern
+                          : isKf51
+                            ? 1.68
+                            : isAbramsModern
                           ? 1.71
                           : isT14
                             ? 1.68
@@ -5652,6 +5846,7 @@ export class Tank {
     const isLeopard2A7V = this.spec.id === 'leopard2a7v';
     const isK2 = this.spec.id === 'k2';
     const isType10 = this.spec.id === 'type10';
+    const isKf51 = this.spec.id === 'kf51panther';
     const isM1A2Sep = this.spec.id === 'm1a2sep' || this.spec.id === 'm1a2sepv3';
     const isT14 = this.spec.id === 't14armata';
     const isPtSau = this.spec.id === 'pt_sau';
@@ -5672,7 +5867,7 @@ export class Tank {
             ? 4.35
             : isT14
               ? 4.02
-              : isLeopard2A7V
+              : isLeopard2A7V || isKf51
                 ? 3.75
                 : isM1A2Sep || isKoalitsiya
                   ? 3.68
@@ -5695,7 +5890,7 @@ export class Tank {
                                 : isT90M
                                   ? 3.45
                                   : 3.2;
-    const W = isMaus ? 1.95 : isM1A2Sep ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : isType10 ? 1.72 : 1.8;
+    const W = isMaus ? 1.95 : isM1A2Sep || isKf51 ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : isType10 ? 1.72 : 1.8;
     const pose = computeHullGroundPose(x, z, this.heading, L, W, this.world.heightAt);
     this.slope = pose.slope;
     this._crestFlex = pose.crestFlex;
@@ -5760,7 +5955,9 @@ export class Tank {
                                           ? 1.58
                                           : this.spec.id === 'type10'
                                             ? 1.46
-                                            : 1.69;
+                                            : this.spec.id === 'kf51panther'
+                                              ? 1.68
+                                              : 1.69;
     this.root.rotation.set(-this._pitchUp, this.heading, this._rollLeftUp);
     this.hullGroup.rotation.x = this._springX + this._hydroTiltX;
     this.turretGroup.rotation.y = this.turretYaw;
@@ -5955,7 +6152,7 @@ export class Tank {
     if (this.reloadTimer > 0) this.reloadTimer = Math.max(0, this.reloadTimer - dt);
     if (this.alive) {
       stepMgState(this.mgState, st.mg, dt);
-      if (this.apsState) stepApsState(this.apsState, dt);
+      if (this.apsState) stepApsState(this.apsState, dt, this.stats.aps);
       if (this.abilityState) stepAbilityState(this.abilityState, dt);
       if (this.secondaryAbilityState) stepAbilityState(this.secondaryAbilityState, dt);
     }
@@ -6057,7 +6254,7 @@ export class Tank {
     if (this.reloadTimer > 0) this.reloadTimer = Math.max(0, this.reloadTimer - dt);
     if (this.alive) {
       stepMgState(this.mgState, st.mg, dt);
-      if (this.apsState) stepApsState(this.apsState, dt);
+      if (this.apsState) stepApsState(this.apsState, dt, this.stats.aps);
       if (this.abilityState) stepAbilityState(this.abilityState, dt);
       if (this.secondaryAbilityState) stepAbilityState(this.secondaryAbilityState, dt);
     }
@@ -6152,7 +6349,9 @@ export class Tank {
     if (this._shieldGroup) {
       const shieldActive =
         this.alive &&
-        (isAfghanitActive(this.abilityState, st.ability) || isTrophyReflectActive(this.abilityState, st.ability));
+        (isAfghanitActive(this.abilityState, st.ability) ||
+          isTrophyReflectActive(this.abilityState, st.ability) ||
+          isStrikeShieldOverchargeActive(this.secondaryAbilityState, st.secondaryAbility));
       this._shieldGroup.visible = shieldActive;
       if (shieldActive) {
         this._shieldAnimT += dt;
@@ -6838,7 +7037,7 @@ export class Tank {
     this.recentShotT = 0;
     this._steerVisual = 0;
     this.mgState = createMgState(this.stats.mg);
-    this.apsState = this.stats.aps ? createApsState() : null;
+    this.apsState = this.stats.aps ? createApsState(this.stats.aps) : null;
     if (this.stats.ability) {
       this.abilityState = this.abilityState ?? createAbilityState();
       resetAbilityState(this.abilityState);
@@ -6971,7 +7170,12 @@ export class Tank {
     if (!this.alive || !this.secondaryAbilityState || !this.stats.secondaryAbility) {
       return { activated: false, type: this.stats.secondaryAbility?.type ?? null, spawnSmoke: false, primed: false };
     }
-    return activateAbility(this.secondaryAbilityState, this.stats.secondaryAbility);
+    const res = activateAbility(this.secondaryAbilityState, this.stats.secondaryAbility);
+    if (res.activated && res.type === 'strike_shield_overcharge' && this.apsState && this.stats.aps) {
+      this.apsState.charges = Math.max(1, Math.floor(this.stats.aps.maxCharges ?? 1));
+      this.apsState.cooldown = 0;
+    }
+    return res;
   }
 
   consumeKstam(): ConsumedKstamLaunch {

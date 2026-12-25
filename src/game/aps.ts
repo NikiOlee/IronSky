@@ -2,25 +2,44 @@ export interface TrophyApsConfig {
   cooldownMin: number;
   cooldownMax: number;
   interceptRadius: number;
+  maxCharges?: number;
+  labelKey?: string;
 }
 
 export interface TrophyApsState {
   cooldown: number;
   lastCooldownDuration: number;
   intercepts: number;
+  charges?: number;
 }
 
-export function createApsState(): TrophyApsState {
+export function createApsState(config?: TrophyApsConfig | null): TrophyApsState {
+  const maxCharges = Math.max(1, Math.floor(config?.maxCharges ?? 1));
   return {
     cooldown: 0,
     lastCooldownDuration: 0,
     intercepts: 0,
+    charges: maxCharges,
   };
 }
 
-export function stepApsState(state: TrophyApsState, dt: number): void {
+export function stepApsState(state: TrophyApsState, dt: number, config?: TrophyApsConfig | null): void {
+  const maxCharges = Math.max(1, Math.floor(config?.maxCharges ?? 1));
   if (state.cooldown > 0) {
     state.cooldown = Math.max(0, state.cooldown - Math.max(0, dt));
+  }
+  if (maxCharges > 1) {
+    if (state.charges === undefined) state.charges = maxCharges;
+    if (state.cooldown <= 0 && state.charges < maxCharges) {
+      state.charges += 1;
+      if (state.charges < maxCharges) {
+        const dur = config?.cooldownMin ?? 10;
+        state.cooldown = dur;
+        state.lastCooldownDuration = dur;
+      }
+    }
+  } else if (state.cooldown <= 0) {
+    state.charges = 1;
   }
 }
 
@@ -89,7 +108,13 @@ export function canInterceptProjectile(params: CanInterceptParams): {
   if (!params.alive || !params.apsConfig || !params.apsState) {
     return { intercept: false, ix: params.bx, iy: params.by, iz: params.bz };
   }
-  if (params.apsState.cooldown > 0) {
+  const maxCharges = Math.max(1, Math.floor(params.apsConfig.maxCharges ?? 1));
+  if (maxCharges > 1) {
+    const avail = params.apsState.charges ?? maxCharges;
+    if (avail <= 0) {
+      return { intercept: false, ix: params.bx, iy: params.by, iz: params.bz };
+    }
+  } else if (params.apsState.cooldown > 0) {
     return { intercept: false, ix: params.bx, iy: params.by, iz: params.bz };
   }
   // Active protection ignores machine gun bullets and only engages shells/rockets
@@ -137,8 +162,19 @@ export function triggerApsIntercept(
 ): number {
   const r = Math.min(1, Math.max(0, rng()));
   const duration = config.cooldownMin + r * Math.max(0, config.cooldownMax - config.cooldownMin);
-  state.cooldown = duration;
-  state.lastCooldownDuration = duration;
+  const maxCharges = Math.max(1, Math.floor(config.maxCharges ?? 1));
+  if (maxCharges > 1) {
+    const cur = state.charges ?? maxCharges;
+    state.charges = Math.max(0, cur - 1);
+    if (state.cooldown <= 0) {
+      state.cooldown = duration;
+      state.lastCooldownDuration = duration;
+    }
+  } else {
+    state.charges = 0;
+    state.cooldown = duration;
+    state.lastCooldownDuration = duration;
+  }
   state.intercepts += 1;
   return duration;
 }

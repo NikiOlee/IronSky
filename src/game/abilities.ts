@@ -18,7 +18,9 @@ export type TankAbilityType =
   | 'katyusha_overdrive'
   | 'katyusha_recon'
   | 'hydropneumatic_stance'
-  | 'c4i_fcs';
+  | 'c4i_fcs'
+  | 'hero120_drone'
+  | 'strike_shield_overcharge';
 
 export interface TankAbilitySpec {
   type: TankAbilityType;
@@ -142,7 +144,8 @@ export function canActivateAbility(
       spec.type === 'katyusha_overdrive' ||
       spec.type === 'katyusha_recon' ||
       spec.type === 'hydropneumatic_stance' ||
-      spec.type === 'c4i_fcs') &&
+      spec.type === 'c4i_fcs' ||
+      spec.type === 'strike_shield_overcharge') &&
     state.activeRemaining > 0.001
   ) {
     return false;
@@ -150,6 +153,7 @@ export function canActivateAbility(
   if (
     (spec.type === 'dm63_apfsds' ||
       spec.type === 'kstam_missile' ||
+      spec.type === 'hero120_drone' ||
       spec.type === 'ambush_ap' ||
       spec.type === 'coalition_barrage' ||
       spec.type === 'archer_mrsi' ||
@@ -265,6 +269,27 @@ export function activateAbility(
       type: 'c4i_fcs',
       spawnSmoke: false,
       primed: false,
+    };
+  }
+  if (spec.type === 'strike_shield_overcharge') {
+    state.activeRemaining = spec.duration ?? 5;
+    state.cooldownRemaining = spec.cooldown ?? 24;
+    return {
+      activated: true,
+      type: 'strike_shield_overcharge',
+      spawnSmoke: false,
+      primed: false,
+    };
+  }
+  if (spec.type === 'hero120_drone') {
+    // Launch recon pulse immediately while arming top-attack loitering munition
+    state.activeRemaining = spec.duration ?? 10;
+    state.primed = true;
+    return {
+      activated: true,
+      type: 'hero120_drone',
+      spawnSmoke: false,
+      primed: true,
     };
   }
   // dm63_apfsds & kstam_missile: prime shot/missile; cooldown starts when launched
@@ -383,15 +408,15 @@ export function consumeKstamLaunch(
   state: TankAbilityState | null | undefined,
   spec: TankAbilitySpec | undefined,
 ): ConsumedKstamLaunch {
-  if (!state || !spec || spec.type !== 'kstam_missile' || !state.primed) {
+  if (!state || !spec || (spec.type !== 'kstam_missile' && spec.type !== 'hero120_drone') || !state.primed) {
     return { launched: false, damage: 0, splashRadius: 0 };
   }
   state.primed = false;
-  state.cooldownRemaining = spec.cooldown ?? 18;
+  state.cooldownRemaining = spec.cooldown ?? (spec.type === 'hero120_drone' ? 22 : 18);
   return {
     launched: true,
-    damage: spec.damage ?? 500,
-    splashRadius: spec.splashRadius ?? 10,
+    damage: spec.damage ?? (spec.type === 'hero120_drone' ? 420 : 500),
+    splashRadius: spec.splashRadius ?? (spec.type === 'hero120_drone' ? 9 : 10),
   };
 }
 
@@ -521,6 +546,20 @@ export function isTrophyReflectActive(
   spec: TankAbilitySpec | undefined,
 ): boolean {
   return Boolean(state && spec && spec.type === 'trophy_reflect' && state.activeRemaining > 0);
+}
+
+export function isStrikeShieldOverchargeActive(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): boolean {
+  return Boolean(state && spec && spec.type === 'strike_shield_overcharge' && state.activeRemaining > 0);
+}
+
+export function isHero120ReconActive(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): boolean {
+  return Boolean(state && spec && spec.type === 'hero120_drone' && (state.activeRemaining > 0 || state.primed));
 }
 
 export function stepKstamLock(

@@ -9,6 +9,7 @@ import {
   computeKstamSplashDamage,
   findNearestEnemyIndex,
   isAfghanitActive,
+  isStrikeShieldOverchargeActive,
   isTrophyReflectActive,
 } from './abilities';
 import { canInterceptProjectile, triggerApsIntercept } from './aps';
@@ -480,6 +481,15 @@ const K2_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.58, 0.
 const TYPE10_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.56, 0.0, -2.72), max: new THREE.Vector3(1.56, 0.92, 1.78) };
 const M1A2SEP_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.64, 0.0, -2.92), max: new THREE.Vector3(1.64, 1.14, 1.94) };
 const M1A2SEPV3_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.74, 0.0, -2.96), max: new THREE.Vector3(1.74, 1.16, 2.02) };
+const KF51_HULL_BOXES: HitBox[] = [
+  { part: 'hull', min: new THREE.Vector3(-1.62, 0.05, -3.84), max: new THREE.Vector3(1.62, 1.72, 3.92) },
+  { part: 'trackL', min: new THREE.Vector3(1.62, 0.03, -3.86), max: new THREE.Vector3(2.36, 1.16, 3.88) },
+  { part: 'trackR', min: new THREE.Vector3(-2.36, 0.03, -3.86), max: new THREE.Vector3(-1.62, 1.16, 3.88) },
+  { part: 'fuel', min: new THREE.Vector3(0.98, 0.96, -3.8), max: new THREE.Vector3(1.82, 1.64, -1.56) },
+  { part: 'fuel', min: new THREE.Vector3(-1.82, 0.96, -3.8), max: new THREE.Vector3(-0.98, 1.64, -1.56) },
+  { part: 'fuel', min: new THREE.Vector3(-1.4, 0.96, -3.9), max: new THREE.Vector3(1.4, 1.64, -3.14) },
+];
+const KF51_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.76, 0.0, -3.05), max: new THREE.Vector3(1.76, 1.22, 2.18) };
 const T14_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.2, 0.0, -2.68), max: new THREE.Vector3(1.2, 1.02, 1.68) };
 const MAUS_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.58, 0.0, -2.72), max: new THREE.Vector3(1.58, 1.44, 1.98) };
 // Casemate gun mantlet embrasure only (fixed casemate hull sits in PT_SAU_HULL_BOXES)
@@ -526,6 +536,8 @@ export function getHullBoxesForTank(id: string): HitBox[] {
       return M1A2SEP_HULL_BOXES;
     case 'm1a2sepv3':
       return M1A2SEPV3_HULL_BOXES;
+    case 'kf51panther':
+      return KF51_HULL_BOXES;
     case 't14armata':
       return T14_HULL_BOXES;
     case 'pt_sau':
@@ -583,6 +595,8 @@ function getTurretBoxForTank(id: string): HitBox {
       return M1A2SEP_TURRET_BOX;
     case 'm1a2sepv3':
       return M1A2SEPV3_TURRET_BOX;
+    case 'kf51panther':
+      return KF51_TURRET_BOX;
     case 't14armata':
       return T14_TURRET_BOX;
     case 'pt_sau':
@@ -769,6 +783,7 @@ interface Projectile {
     splashRadius?: number;
     maxFlightTime?: number;
     customGravity?: number;
+    heavyCaliber130?: boolean;
   };
   owner: Tank | null;
   kstam?: {
@@ -995,7 +1010,12 @@ export class BallisticsSystem {
 
     for (const t of this.targets) {
       if (!t.alive || t === owner || (owner && t.team === owner.team)) continue;
-      if (!isAfghanitActive(t.abilityState, t.spec.ability)) continue;
+      if (
+        !isAfghanitActive(t.abilityState, t.spec.ability) &&
+        !isStrikeShieldOverchargeActive(t.secondaryAbilityState, t.spec.secondaryAbility)
+      ) {
+        continue;
+      }
 
       const cx = t.root.position.x;
       const cy = t.root.position.y + 1.35;
@@ -1683,6 +1703,7 @@ export class BallisticsSystem {
         splashRadius,
         maxFlightTime,
         customGravity,
+        heavyCaliber130: owner?.spec.heavyCaliber130 && !isMg ? true : undefined,
       },
       owner,
     });
