@@ -10,7 +10,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './client';
-import { getAccountSnapshot } from './accountStore';
+import { getAccountSnapshot, isEmailVerificationSatisfied } from './accountStore';
 import { getIsoWeekId } from '../game/retention';
 
 export type LeaderboardMetric = 'kills' | 'wins' | 'bestSurvivalSec';
@@ -34,7 +34,7 @@ export async function submitWeeklyLeaderboardMatch(input: {
 }): Promise<void> {
   const user = auth.currentUser;
   const snap = getAccountSnapshot();
-  if (!user || !user.emailVerified || !snap.profile?.nickname) return;
+  if (!user || !isEmailVerificationSatisfied(user, snap.profile) || !snap.profile?.nickname) return;
 
   const weekId = getIsoWeekId(input.now ?? new Date());
   if (!WEEK_ID_RE.test(weekId)) return;

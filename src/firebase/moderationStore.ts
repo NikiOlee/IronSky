@@ -194,7 +194,11 @@ function isPermissionDenied(err: unknown): boolean {
 
 export async function fetchUnseenAnnouncements(uid: string): Promise<AnnouncementItem[]> {
   const user = auth.currentUser;
-  if (!user || user.uid !== uid || !user.emailVerified) return [];
+  if (!user || user.uid !== uid) return [];
+  if (!user.emailVerified) {
+    const userSnap = await getDoc(doc(db, 'users', uid)).catch(() => null);
+    if (!userSnap?.exists() || userSnap.data()?.emailVerified !== true) return [];
+  }
   const annPath = 'announcements';
   const loadOnce = async (): Promise<AnnouncementItem[]> => {
     const q = query(collection(db, annPath), where('active', '==', true), limit(10));

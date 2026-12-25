@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { auth } from '../firebase/client';
-import { getAccountSnapshot, subscribeAccount } from '../firebase/accountStore';
+import {
+  getAccountSnapshot,
+  isEmailVerificationSatisfied,
+  subscribeAccount,
+} from '../firebase/accountStore';
 import {
   fetchWeeklyLeaderboard,
   type LeaderboardMetric,
@@ -33,7 +37,10 @@ export function RetentionOverlay() {
   const [lbRows, setLbRows] = useState<WeeklyLeaderboardEntry[]>([]);
   const [lbLoading, setLbLoading] = useState(false);
   const [lbError, setLbError] = useState(false);
-  const [isSignedIn, setIsSignedIn] = useState(() => Boolean(auth.currentUser && auth.currentUser.emailVerified));
+  const [isSignedIn, setIsSignedIn] = useState(() => {
+    const snap = getAccountSnapshot();
+    return Boolean(snap.profile && isEmailVerificationSatisfied(snap.user, snap.profile));
+  });
 
   useEffect(() => {
     const onOpen = (ev: Event) => {
@@ -52,7 +59,7 @@ export function RetentionOverlay() {
     const unsubRet = subscribeRetention(() => setTick((x) => x + 1));
     const unsubAcc = subscribeAccount(() => {
       const snap = getAccountSnapshot();
-      setIsSignedIn(Boolean(snap.user?.emailVerified && snap.profile));
+      setIsSignedIn(Boolean(snap.profile && isEmailVerificationSatisfied(snap.user, snap.profile)));
     });
     return () => {
       window.removeEventListener('ironsky:retention-open', onOpen);

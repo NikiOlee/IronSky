@@ -8,6 +8,7 @@ import {
   getAccountSnapshot,
   getSavedAccounts,
   initAccountStore,
+  isEmailVerificationSatisfied,
   isProfileMutedNow,
   loginWithIdentifier,
   logoutAccount,
@@ -1078,8 +1079,8 @@ export function AccountOverlay() {
               </div>
               <div className="profile-stat">
                 <span>{t('authStatEmailStatus')}</span>
-                <b className={snap.user?.emailVerified && profile.emailVerified ? 'ok-txt' : 'err-txt'}>
-                  {snap.user?.emailVerified && profile.emailVerified
+                <b className={isEmailVerificationSatisfied(snap.user, profile) ? 'ok-txt' : 'err-txt'}>
+                  {isEmailVerificationSatisfied(snap.user, profile)
                     ? t('authEmailVerifiedYes')
                     : t('authEmailVerifiedNo')}
                 </b>

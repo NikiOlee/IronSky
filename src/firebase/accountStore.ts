@@ -15,6 +15,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -239,6 +240,14 @@ function setAllPersistence(enabled: boolean): void {
   setSkinsPersistence(enabled);
 }
 
+export function isEmailVerificationSatisfied(
+  user: User | null | undefined,
+  profile: Pick<PlayerProfile, 'emailVerified'> | null | undefined,
+): boolean {
+  if (!user) return false;
+  return Boolean(user.emailVerified || profile?.emailVerified === true);
+}
+
 let tempBanTimer: ReturnType<typeof setTimeout> | null = null;
 function scheduleTempBanExpiry(untilMs: number): void {
   if (tempBanTimer) {
@@ -250,7 +259,7 @@ function scheduleTempBanExpiry(untilMs: number): void {
   tempBanTimer = setTimeout(() => {
     tempBanTimer = null;
     if (currentProfile && currentProfile.bannedUntilMs <= Date.now() && !currentProfile.banned) {
-      if (currentStatus === 'banned' && currentUser?.emailVerified && currentProfile.emailVerified) {
+      if (currentStatus === 'banned' && isEmailVerificationSatisfied(currentUser, currentProfile)) {
         currentStatus = 'authenticated';
         emit();
       }
@@ -725,30 +734,40 @@ async function ensureVerifiedJwtClaim(user: User, force = false): Promise<void> 
   }
 }
 
-async function syncUserDocument(user: User, isInitialLoad: boolean): Promise<void> {
+async function syncUserDocument(
+  user: User,
+  isInitialLoad: boolean,
+  prefetchedProfile?: PlayerProfile,
+): Promise<void> {
   detachProfileListener();
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
 
-  let initialSnap;
-  try {
-    initialSnap = await getDoc(userRef);
-  } catch (err) {
-    if (isPermissionError(err)) {
-      handleFirestoreError(err, OperationType.GET, userPath);
+  let rawData: Record<string, unknown> = {};
+  let profile: PlayerProfile;
+  if (prefetchedProfile) {
+    profile = prefetchedProfile;
+  } else {
+    let initialSnap;
+    try {
+      initialSnap = await getDocFromServer(userRef).catch(() => getDoc(userRef));
+    } catch (err) {
+      if (isPermissionError(err)) {
+        handleFirestoreError(err, OperationType.GET, userPath);
+      }
+      throw err;
     }
-    throw err;
-  }
 
-  if (!initialSnap.exists()) {
-    currentProfile = null;
-    currentStatus = 'needs_profile';
-    emit();
-    return;
-  }
+    if (!initialSnap.exists()) {
+      currentProfile = null;
+      currentStatus = 'needs_profile';
+      emit();
+      return;
+    }
 
-  const rawData = initialSnap.data() as Record<string, unknown>;
-  let profile = normalizeProfileData(user.uid, rawData);
+    rawData = initialSnap.data() as Record<string, unknown>;
+    profile = normalizeProfileData(user.uid, rawData);
+  }
 
   // Sync Firebase Auth email verification status and heal any legacy schema drift
   if (user.emailVerified) {
@@ -787,7 +806,7 @@ async function syncUserDocument(user: User, isInitialLoad: boolean): Promise<voi
     }
   }
 
-  if (user.emailVerified && profile.emailVerified && !profile.banned) {
+  if (Object.keys(rawData).length > 0 && user.emailVerified && profile.emailVerified && !profile.banned) {
     const repairPatch = buildSchemaRepairPatch(rawData, user);
     delete repairPatch.emailVerified;
     if (Object.keys(repairPatch).length > 0) {
@@ -822,9 +841,26 @@ async function syncUserDocument(user: User, isInitialLoad: boolean): Promise<voi
     });
   }
 
-  if (!user.emailVerified || !profile.emailVerified) {
+  if (!isEmailVerificationSatisfied(user, profile)) {
     currentStatus = 'needs_verification';
     emit();
+    // Listen for live owner manual verification in Firestore so the player unlocks immediately
+    profileUnsub = onSnapshot(
+      userRef,
+      (snap) => {
+        if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+        if (!snap.exists()) return;
+        const next = normalizeProfileData(user.uid, snap.data() as Record<string, unknown>);
+        currentProfile = next;
+        if (next.emailVerified === true && currentStatus === 'needs_verification') {
+          void syncUserDocument(user, true, next);
+        }
+      },
+      (err) => {
+        if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+        console.warn('Verification watch listener error:', err);
+      },
+    );
     return;
   }
 
@@ -840,7 +876,11 @@ async function syncUserDocument(user: User, isInitialLoad: boolean): Promise<voi
   guestModeActive = false;
   setAllPersistence(true);
   hydrateGameFromProfile(profile, isInitialLoad);
-  await loadCloudMatchHistory(user.uid);
+  try {
+    await loadCloudMatchHistory(user.uid);
+  } catch (err) {
+    console.warn('Cloud match history load skipped during sync:', err);
+  }
   void recordUserIpPrivate(user.uid).catch(() => undefined);
   currentStatus = 'authenticated';
   emit();
@@ -849,6 +889,7 @@ async function syncUserDocument(user: User, isInitialLoad: boolean): Promise<voi
   profileUnsub = onSnapshot(
     userRef,
     (snap) => {
+      if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
       if (!snap.exists()) return;
       const next = normalizeProfileData(user.uid, snap.data() as Record<string, unknown>);
       currentProfile = next;
@@ -859,6 +900,11 @@ async function syncUserDocument(user: User, isInitialLoad: boolean): Promise<voi
           email: user.email,
           role: next.role,
         });
+      }
+      if (!isEmailVerificationSatisfied(user, next)) {
+        clearPrivateSessionData();
+        void syncUserDocument(user, false);
+        return;
       }
       if (isProfileBannedNow(next)) {
         currentStatus = 'banned';
@@ -979,11 +1025,22 @@ export function initAccountStore(): void {
       autoVerifyInFlight = true;
       void (async () => {
         try {
-          await user.reload();
-          if (!user.emailVerified) return;
+          await user.reload().catch(() => undefined);
           if (auth.currentUser?.uid !== user.uid || currentStatus !== 'needs_verification') return;
-          await ensureVerifiedJwtClaim(user, true);
-          await syncUserDocument(user, true);
+          if (user.emailVerified) {
+            await ensureVerifiedJwtClaim(user, true);
+            await syncUserDocument(user, true);
+            return;
+          }
+          const userRef = doc(db, 'users', user.uid);
+          const snap = await getDocFromServer(userRef).catch(() => getDoc(userRef));
+          if (auth.currentUser?.uid !== user.uid || currentStatus !== 'needs_verification') return;
+          if (snap.exists()) {
+            const nextProfile = normalizeProfileData(user.uid, snap.data() as Record<string, unknown>);
+            if (nextProfile.emailVerified === true) {
+              await syncUserDocument(user, true, nextProfile);
+            }
+          }
         } catch {
           // Transient network error; user can retry manually
         } finally {
@@ -1147,13 +1204,22 @@ export async function checkEmailVerificationStatus(): Promise<{ verified: boolea
   if (!user) throw new Error(t('storeErrLoginReq'));
 
   try {
-    await user.reload();
-    if (!user.emailVerified) {
-      return { verified: false };
+    await user.reload().catch(() => undefined);
+    if (user.emailVerified) {
+      await user.getIdToken(true);
+      await syncUserDocument(user, true);
+      return { verified: true };
     }
-    await user.getIdToken(true);
-    await syncUserDocument(user, true);
-    return { verified: true };
+    const userRef = doc(db, 'users', user.uid);
+    const snap = await getDocFromServer(userRef).catch(() => getDoc(userRef));
+    if (snap.exists()) {
+      const nextProfile = normalizeProfileData(user.uid, snap.data() as Record<string, unknown>);
+      if (nextProfile.emailVerified === true) {
+        await syncUserDocument(user, true, nextProfile);
+        return { verified: true };
+      }
+    }
+    return { verified: false };
   } catch (err) {
     throw new Error(mapFirebaseErrorMessage(err));
   }
