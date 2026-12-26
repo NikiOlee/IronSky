@@ -147,7 +147,12 @@ export function syncVisualShieldAndOverdriveFromNetState(
   } else if (spec.type === 'strike_shield_overcharge') {
     if (netState.shield === 'strike_shield') state.activeRemaining = Math.max(state.activeRemaining, 0.25);
     else if (netState.shield !== undefined) state.activeRemaining = 0;
-  } else if (spec.type === 'galix_overdrive' || spec.type === 'katyusha_overdrive') {
+  } else if (
+    spec.type === 'galix_overdrive' ||
+    spec.type === 'katyusha_overdrive' ||
+    spec.type === 'wiesel_dash_smoke' ||
+    spec.type === 'vt12_drive_boost'
+  ) {
     if (netState.overdrive === true) state.activeRemaining = Math.max(state.activeRemaining, 0.25);
     else if (netState.overdrive === false) state.activeRemaining = 0;
   }
@@ -341,7 +346,10 @@ export function readTankNetState(
         : isStrikeShieldOverchargeActive(tank.secondaryAbilityState, tank.spec.secondaryAbility)
           ? 'strike_shield'
           : null;
-  const overdrive = tank.alive ? getOverdriveMultipliers(tank.abilityState, tank.spec.ability).active : false;
+  const overdrive = tank.alive
+    ? getOverdriveMultipliers(tank.abilityState, tank.spec.ability).active ||
+      getOverdriveMultipliers(tank.secondaryAbilityState, tank.spec.secondaryAbility).active
+    : false;
   return {
     uid,
     team: tank.team,

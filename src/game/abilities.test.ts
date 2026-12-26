@@ -34,6 +34,13 @@ import {
   isKatyushaTargetInDeadZone,
   isHero120ReconActive,
   isStrikeShieldOverchargeActive,
+  isWieselDashActive,
+  isStrvSiegeActive,
+  isStrvEntrenchActive,
+  isBmptSuppressActive,
+  isVt12DriveBoostActive,
+  consumeOntosSalvo,
+  consumeVt12TwinSalvo,
   isVehicleVisibleToObserver,
   solveArtilleryVelocity,
   type TankAbilitySpec,
@@ -723,6 +730,79 @@ describe('SPG Artillery abilities, HE splash, ambush stealth, solver & bot pool'
     assert.equal(res2.type, 'strike_shield_overcharge');
     assert.equal(isStrikeShieldOverchargeActive(ab2, kf51.secondaryAbility), true);
     assert.equal(canActivateAbility(ab2, kf51.secondaryAbility), false);
+  });
+
+  it('Unusual vehicles pack: Wiesel 1A4, M50 Ontos, Strv 103C, BMPT Terminator, and VT1-2 specs & abilities', () => {
+    // Wiesel 1A4
+    const wiesel = getTankSpec('wiesel1a4');
+    assert.equal(wiesel.priceSilver, 550);
+    assert.equal(wiesel.magazine?.capacity, 8);
+    assert.equal(wiesel.ambushStealth, true);
+    const wAb = createAbilityState();
+    assert.equal(isWieselDashActive(wAb, wiesel.ability), false);
+    const wRes = activateAbility(wAb, wiesel.ability);
+    assert.equal(wRes.activated, true);
+    assert.equal(wRes.spawnSmoke, true);
+    assert.equal(isWieselDashActive(wAb, wiesel.ability), true);
+    assert.ok(getOverdriveMultipliers(wAb, wiesel.ability).speedMult > 1.5);
+
+    // M50 Ontos
+    const ontos = getTankSpec('m50ontos');
+    assert.equal(ontos.priceSilver, 750);
+    assert.equal(ontos.magazine?.capacity, 6);
+    const oAb = createAbilityState();
+    assert.equal(activateAbility(oAb, ontos.ability).primed, true);
+    assert.equal(consumeOntosSalvo(oAb, ontos.ability), true);
+    assert.equal(oAb.primed, false);
+    assert.equal(canActivateAbility(oAb, ontos.ability), false);
+
+    // Strv 103C
+    const strv = getTankSpec('strv103c');
+    assert.equal(strv.priceSilver, 38000);
+    assert.equal(strv.wedgeArmor, true);
+    assert.equal(strv.autoloader, true);
+    const sAb1 = createAbilityState();
+    assert.equal(isStrvSiegeActive(sAb1, strv.ability), false);
+    activateAbility(sAb1, strv.ability);
+    assert.equal(isStrvSiegeActive(sAb1, strv.ability), true);
+    assert.equal(getHydropneumaticState(sAb1, strv.ability).active, true);
+    const sAb2 = createAbilityState();
+    assert.equal(isStrvEntrenchActive(sAb2, strv.secondaryAbility), false);
+    activateAbility(sAb2, strv.secondaryAbility);
+    assert.equal(isStrvEntrenchActive(sAb2, strv.secondaryAbility), true);
+
+    // BMPT Terminator
+    const bmpt = getTankSpec('bmpt_terminator');
+    assert.equal(bmpt.priceSilver, 165000);
+    assert.equal(bmpt.magazine?.capacity, 12);
+    assert.equal(bmpt.turretDamageMult, 0.65);
+    const bAb1 = createAbilityState();
+    assert.equal(activateAbility(bAb1, bmpt.ability).primed, true);
+    const bLaunch = consumeKstamLaunch(bAb1, bmpt.ability);
+    assert.equal(bLaunch.launched, true);
+    assert.equal(bLaunch.damage, 340);
+    assert.equal(bLaunch.splashRadius, 6);
+    const bAb2 = createAbilityState();
+    assert.equal(isBmptSuppressActive(bAb2, bmpt.secondaryAbility), false);
+    const bRes2 = activateAbility(bAb2, bmpt.secondaryAbility);
+    assert.equal(bRes2.spawnSmoke, true);
+    assert.equal(isBmptSuppressActive(bAb2, bmpt.secondaryAbility), true);
+    assert.ok(getBarrageMultipliers(bAb2, bmpt.secondaryAbility).reloadMult < 0.6);
+
+    // VT1-2
+    const vt = getTankSpec('vt1_2');
+    assert.equal(vt.priceSilver, 315000);
+    assert.equal(vt.twinBarrelOffsetX, 0.72);
+    assert.equal(vt.autoloader, true);
+    const vAb1 = createAbilityState();
+    assert.equal(activateAbility(vAb1, vt.ability).primed, true);
+    assert.equal(consumeVt12TwinSalvo(vAb1, vt.ability), true);
+    assert.equal(vAb1.primed, false);
+    const vAb2 = createAbilityState();
+    assert.equal(isVt12DriveBoostActive(vAb2, vt.secondaryAbility), false);
+    activateAbility(vAb2, vt.secondaryAbility);
+    assert.equal(isVt12DriveBoostActive(vAb2, vt.secondaryAbility), true);
+    assert.ok(getOverdriveMultipliers(vAb2, vt.secondaryAbility).speedMult > 1.35);
   });
 });
 

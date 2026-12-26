@@ -1,5 +1,7 @@
 export const SERVER_TANK_PRICES: Record<string, number> = {
   t55: 0,
+  wiesel1a4: 550,
+  m50ontos: 750,
   m60a3: 1500,
   t62m: 2300,
   t72b3: 4500,
@@ -10,12 +12,15 @@ export const SERVER_TANK_PRICES: Record<string, number> = {
   t90m: 16800,
   challenger2: 19000,
   t14armata: 27000,
+  strv103c: 38000,
   merkava4: 65600,
   leclerc: 69300,
   leopard2a7v: 76200,
   k2: 105900,
   m1a2sep: 120000,
+  bmpt_terminator: 165000,
   type10: 240000,
+  vt1_2: 315000,
   m1a2sepv3: 390000,
   kf51panther: 450000,
 };

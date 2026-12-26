@@ -130,7 +130,12 @@ export type NetAbilityType =
   | 'afghanit_shield'
   | 'trophy_reflect'
   | 'katyusha_overdrive'
-  | 'strike_shield_overcharge';
+  | 'strike_shield_overcharge'
+  | 'wiesel_dash_smoke'
+  | 'strv_siege_mode'
+  | 'strv_entrench'
+  | 'bmpt_suppress_barrage'
+  | 'vt12_drive_boost';
 
 export interface TankNetState {
   uid: string;

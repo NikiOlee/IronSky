@@ -10,6 +10,7 @@ import {
   findNearestEnemyIndex,
   isAfghanitActive,
   isStrikeShieldOverchargeActive,
+  isStrvEntrenchActive,
   isTrophyReflectActive,
 } from './abilities';
 import { canInterceptProjectile, triggerApsIntercept } from './aps';
@@ -501,6 +502,37 @@ const KOALITSIYA_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-
 const ARCHER_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.42, 0.0, -3.25), max: new THREE.Vector3(1.42, 1.82, 2.25) };
 const PALADIN_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.56, 0.0, -3.15), max: new THREE.Vector3(1.56, 1.62, 1.92) };
 const KATYUSHA_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.12, 0.0, -2.15), max: new THREE.Vector3(1.12, 1.35, 1.75) };
+const WIESEL_HULL_BOXES: HitBox[] = [
+  { part: 'hull', min: new THREE.Vector3(-0.78, 0.06, -1.68), max: new THREE.Vector3(0.78, 1.05, 1.72) },
+  { part: 'trackL', min: new THREE.Vector3(0.78, 0.03, -1.65), max: new THREE.Vector3(1.06, 0.72, 1.65) },
+  { part: 'trackR', min: new THREE.Vector3(-1.06, 0.03, -1.65), max: new THREE.Vector3(-0.78, 0.72, 1.65) },
+];
+const WIESEL_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-0.48, 0.0, -0.58), max: new THREE.Vector3(0.48, 0.65, 0.56) };
+const ONTOS_HULL_BOXES: HitBox[] = [
+  { part: 'hull', min: new THREE.Vector3(-1.08, 0.06, -1.96), max: new THREE.Vector3(1.08, 1.34, 1.96) },
+  { part: 'trackL', min: new THREE.Vector3(1.08, 0.03, -1.92), max: new THREE.Vector3(1.42, 0.88, 1.92) },
+  { part: 'trackR', min: new THREE.Vector3(-1.42, 0.03, -1.92), max: new THREE.Vector3(-1.08, 0.88, 1.92) },
+];
+const ONTOS_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.18, -0.1, -0.68), max: new THREE.Vector3(1.18, 0.78, 0.85) };
+const STRV103_HULL_BOXES: HitBox[] = [
+  { part: 'hull', min: new THREE.Vector3(-1.58, 0.08, -3.55), max: new THREE.Vector3(1.58, 1.56, 3.62) },
+  { part: 'trackL', min: new THREE.Vector3(1.58, 0.03, -3.45), max: new THREE.Vector3(2.05, 0.96, 3.45) },
+  { part: 'trackR', min: new THREE.Vector3(-2.05, 0.03, -3.45), max: new THREE.Vector3(-1.58, 0.96, 3.45) },
+];
+const STRV103_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-0.75, -0.22, -0.6), max: new THREE.Vector3(0.75, 0.38, 1.15) };
+const BMPT_HULL_BOXES: HitBox[] = [
+  { part: 'hull', min: new THREE.Vector3(-1.6, 0.05, -3.65), max: new THREE.Vector3(1.6, 1.66, 3.62) },
+  { part: 'trackL', min: new THREE.Vector3(1.6, 0.03, -3.65), max: new THREE.Vector3(2.26, 1.08, 3.65) },
+  { part: 'trackR', min: new THREE.Vector3(-2.26, 0.03, -3.65), max: new THREE.Vector3(-1.6, 1.08, 3.65) },
+  { part: 'fuel', min: new THREE.Vector3(-1.35, 0.92, -3.68), max: new THREE.Vector3(1.35, 1.56, -2.9) },
+];
+const BMPT_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.52, 0.0, -1.65), max: new THREE.Vector3(1.52, 1.08, 1.25) };
+const VT12_HULL_BOXES: HitBox[] = [
+  { part: 'hull', min: new THREE.Vector3(-1.72, 0.06, -3.52), max: new THREE.Vector3(1.72, 1.58, 3.55) },
+  { part: 'trackL', min: new THREE.Vector3(1.72, 0.03, -3.45), max: new THREE.Vector3(2.3, 1.0, 3.45) },
+  { part: 'trackR', min: new THREE.Vector3(-2.3, 0.03, -3.45), max: new THREE.Vector3(-1.72, 1.0, 3.45) },
+];
+const VT12_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.45, -0.22, -0.8), max: new THREE.Vector3(1.45, 0.54, 1.35) };
 
 export function getHullBoxesForTank(id: string): HitBox[] {
   switch (id) {
@@ -556,6 +588,16 @@ export function getHullBoxesForTank(id: string): HitBox[] {
       return PALADIN_HULL_BOXES;
     case 'katyusha':
       return KATYUSHA_HULL_BOXES;
+    case 'wiesel1a4':
+      return WIESEL_HULL_BOXES;
+    case 'm50ontos':
+      return ONTOS_HULL_BOXES;
+    case 'strv103c':
+      return STRV103_HULL_BOXES;
+    case 'bmpt_terminator':
+      return BMPT_HULL_BOXES;
+    case 'vt1_2':
+      return VT12_HULL_BOXES;
     default:
       return HULL_BOXES;
   }
@@ -615,6 +657,16 @@ function getTurretBoxForTank(id: string): HitBox {
       return PALADIN_TURRET_BOX;
     case 'katyusha':
       return KATYUSHA_TURRET_BOX;
+    case 'wiesel1a4':
+      return WIESEL_TURRET_BOX;
+    case 'm50ontos':
+      return ONTOS_TURRET_BOX;
+    case 'strv103c':
+      return STRV103_TURRET_BOX;
+    case 'bmpt_terminator':
+      return BMPT_TURRET_BOX;
+    case 'vt1_2':
+      return VT12_TURRET_BOX;
     default:
       return TURRET_BOX;
   }
@@ -1418,6 +1470,9 @@ export class BallisticsSystem {
         this.lightT = 1.4;
       }
     } else {
+      if (r.damage > 0 && isStrvEntrenchActive(t.secondaryAbilityState, t.spec.secondaryAbility)) {
+        r.damage = Math.max(1, Math.round(r.damage * 0.7));
+      }
       switch (r.result) {
         case 'ricochet':
           flash(1.6);
@@ -1884,7 +1939,8 @@ export class BallisticsSystem {
           : computeKstamSplashDamage(dist, k.splashRadius, k.maxSplashDmg, isAllyOrSelf);
       if (dmg <= 0 || t.god) continue;
       hitAnyTank = true;
-      t.hp -= dmg;
+      const entrenchMult = isStrvEntrenchActive(t.secondaryAbilityState, t.spec.secondaryAbility) ? 0.7 : 1;
+      t.hp -= Math.max(1, Math.round(dmg * entrenchMult));
       let destroyed = false;
       if (t.hp <= 0 && t.alive) {
         destroyed = true;

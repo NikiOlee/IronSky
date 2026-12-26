@@ -138,18 +138,19 @@ export function resolveHit(
   else if (isRear) base = part === 'turret' ? A.turretRear : A.hullRear;
   else base = part === 'turret' ? A.turretSide : A.hullSide;
 
-  // Apply realistic frontal glacis slope (sloped ~25° from vertical) & rounded turret front
+  // Apply realistic frontal glacis slope (sloped ~25° from vertical, extreme wedge on Strv 103C)
   let nx = n.x;
   let ny = n.y;
   let nz = n.z;
+  const isWedge = Boolean(spec.wedgeArmor);
   if (isFront && part === 'hull') {
-    ny += 0.42;
+    ny += isWedge ? 0.65 : 0.42;
     const len = Math.hypot(nx, ny, nz) || 1;
     nx /= len;
     ny /= len;
     nz /= len;
   } else if (isFront && part === 'turret') {
-    ny += spec.turretless ? 0.42 : spec.id === 'leopard2a4' ? 0.05 : 0.25;
+    ny += isWedge ? 0.62 : spec.turretless ? 0.42 : spec.id === 'leopard2a4' ? 0.05 : 0.25;
     const len = Math.hypot(nx, ny, nz) || 1;
     nx /= len;
     ny /= len;
@@ -158,7 +159,7 @@ export function resolveHit(
 
   const cos = clamp(-(vdir.x * nx + vdir.y * ny + vdir.z * nz), 0, 1);
   const angle = Math.acos(cos);
-  const ricochetLimit = isFront ? 60 * DEG : 72 * DEG;
+  const ricochetLimit = isFront ? (isWedge ? 68 * DEG : 60 * DEG) : 72 * DEG;
   if (angle > ricochetLimit) {
     return { result: 'ricochet', damage: 0, base, angleDeg: angle / DEG };
   }

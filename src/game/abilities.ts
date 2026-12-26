@@ -20,7 +20,15 @@ export type TankAbilityType =
   | 'hydropneumatic_stance'
   | 'c4i_fcs'
   | 'hero120_drone'
-  | 'strike_shield_overcharge';
+  | 'strike_shield_overcharge'
+  | 'wiesel_dash_smoke'
+  | 'ontos_salvo'
+  | 'strv_siege_mode'
+  | 'strv_entrench'
+  | 'bmpt_ataka_atgm'
+  | 'bmpt_suppress_barrage'
+  | 'vt12_twin_salvo'
+  | 'vt12_drive_boost';
 
 export interface TankAbilitySpec {
   type: TankAbilityType;
@@ -292,6 +300,84 @@ export function activateAbility(
       primed: true,
     };
   }
+  if (spec.type === 'wiesel_dash_smoke') {
+    state.activeRemaining = spec.duration ?? 3.5;
+    state.cooldownRemaining = spec.cooldown ?? 14;
+    return {
+      activated: true,
+      type: 'wiesel_dash_smoke',
+      spawnSmoke: true,
+      primed: false,
+    };
+  }
+  if (spec.type === 'ontos_salvo') {
+    state.cooldownRemaining = spec.cooldown ?? 16;
+    state.primed = true;
+    return {
+      activated: true,
+      type: 'ontos_salvo',
+      spawnSmoke: false,
+      primed: true,
+    };
+  }
+  if (spec.type === 'strv_siege_mode') {
+    state.activeRemaining = spec.duration ?? 10;
+    state.cooldownRemaining = spec.cooldown ?? 12;
+    return {
+      activated: true,
+      type: 'strv_siege_mode',
+      spawnSmoke: false,
+      primed: false,
+    };
+  }
+  if (spec.type === 'strv_entrench') {
+    state.activeRemaining = spec.duration ?? 7;
+    state.cooldownRemaining = spec.cooldown ?? 20;
+    return {
+      activated: true,
+      type: 'strv_entrench',
+      spawnSmoke: false,
+      primed: false,
+    };
+  }
+  if (spec.type === 'bmpt_ataka_atgm') {
+    state.primed = true;
+    return {
+      activated: true,
+      type: 'bmpt_ataka_atgm',
+      spawnSmoke: false,
+      primed: true,
+    };
+  }
+  if (spec.type === 'bmpt_suppress_barrage') {
+    state.activeRemaining = spec.duration ?? 7;
+    state.cooldownRemaining = spec.cooldown ?? 20;
+    return {
+      activated: true,
+      type: 'bmpt_suppress_barrage',
+      spawnSmoke: true,
+      primed: false,
+    };
+  }
+  if (spec.type === 'vt12_twin_salvo') {
+    state.primed = true;
+    return {
+      activated: true,
+      type: 'vt12_twin_salvo',
+      spawnSmoke: false,
+      primed: true,
+    };
+  }
+  if (spec.type === 'vt12_drive_boost') {
+    state.activeRemaining = spec.duration ?? 6;
+    state.cooldownRemaining = spec.cooldown ?? 18;
+    return {
+      activated: true,
+      type: 'vt12_drive_boost',
+      spawnSmoke: false,
+      primed: false,
+    };
+  }
   // dm63_apfsds & kstam_missile: prime shot/missile; cooldown starts when launched
   state.primed = true;
   return {
@@ -408,15 +494,21 @@ export function consumeKstamLaunch(
   state: TankAbilityState | null | undefined,
   spec: TankAbilitySpec | undefined,
 ): ConsumedKstamLaunch {
-  if (!state || !spec || (spec.type !== 'kstam_missile' && spec.type !== 'hero120_drone') || !state.primed) {
+  if (
+    !state ||
+    !spec ||
+    (spec.type !== 'kstam_missile' && spec.type !== 'hero120_drone' && spec.type !== 'bmpt_ataka_atgm') ||
+    !state.primed
+  ) {
     return { launched: false, damage: 0, splashRadius: 0 };
   }
   state.primed = false;
-  state.cooldownRemaining = spec.cooldown ?? (spec.type === 'hero120_drone' ? 22 : 18);
+  state.cooldownRemaining =
+    spec.cooldown ?? (spec.type === 'hero120_drone' ? 22 : spec.type === 'bmpt_ataka_atgm' ? 16 : 18);
   return {
     launched: true,
-    damage: spec.damage ?? (spec.type === 'hero120_drone' ? 420 : 500),
-    splashRadius: spec.splashRadius ?? (spec.type === 'hero120_drone' ? 9 : 10),
+    damage: spec.damage ?? (spec.type === 'hero120_drone' ? 420 : spec.type === 'bmpt_ataka_atgm' ? 340 : 500),
+    splashRadius: spec.splashRadius ?? (spec.type === 'hero120_drone' ? 9 : spec.type === 'bmpt_ataka_atgm' ? 6 : 10),
   };
 }
 
@@ -427,14 +519,33 @@ export function getOverdriveMultipliers(
   if (
     !state ||
     !spec ||
-    (spec.type !== 'galix_overdrive' && spec.type !== 'katyusha_overdrive') ||
+    (spec.type !== 'galix_overdrive' &&
+      spec.type !== 'katyusha_overdrive' &&
+      spec.type !== 'wiesel_dash_smoke' &&
+      spec.type !== 'vt12_drive_boost') ||
     state.activeRemaining <= 0
   ) {
     return { speedMult: 1, accelMult: 1, active: false };
   }
   return {
-    speedMult: spec.speedMult ?? (spec.type === 'katyusha_overdrive' ? 1.2 : 1.28),
-    accelMult: spec.accelMult ?? (spec.type === 'katyusha_overdrive' ? 1.35 : 1.45),
+    speedMult:
+      spec.speedMult ??
+      (spec.type === 'wiesel_dash_smoke'
+        ? 1.55
+        : spec.type === 'vt12_drive_boost'
+          ? 1.4
+          : spec.type === 'katyusha_overdrive'
+            ? 1.2
+            : 1.28),
+    accelMult:
+      spec.accelMult ??
+      (spec.type === 'vt12_drive_boost'
+        ? 2.3
+        : spec.type === 'wiesel_dash_smoke'
+          ? 2.2
+          : spec.type === 'katyusha_overdrive'
+            ? 1.35
+            : 1.45),
     active: true,
   };
 }
@@ -443,13 +554,18 @@ export function getBarrageMultipliers(
   state: TankAbilityState | null | undefined,
   spec: TankAbilitySpec | undefined,
 ): { active: boolean; reloadMult: number; penMult: number } {
-  if (!state || !spec || spec.type !== 'ap_barrage' || state.activeRemaining <= 0) {
+  if (
+    !state ||
+    !spec ||
+    (spec.type !== 'ap_barrage' && spec.type !== 'bmpt_suppress_barrage') ||
+    state.activeRemaining <= 0
+  ) {
     return { active: false, reloadMult: 1, penMult: 1 };
   }
   return {
     active: true,
-    reloadMult: spec.reloadMult ?? 0.65,
-    penMult: spec.penMult ?? 1.5,
+    reloadMult: spec.reloadMult ?? (spec.type === 'bmpt_suppress_barrage' ? 0.52 : 0.65),
+    penMult: spec.penMult ?? (spec.type === 'bmpt_suppress_barrage' ? 1.15 : 1.5),
   };
 }
 
@@ -471,15 +587,20 @@ export function getHydropneumaticState(
   state: TankAbilityState | null | undefined,
   spec: TankAbilitySpec | undefined,
 ): { active: boolean; depressBonusRad: number; elevBonusRad: number; hullTiltRad: number } {
-  if (!state || !spec || spec.type !== 'hydropneumatic_stance' || state.activeRemaining <= 0) {
+  if (
+    !state ||
+    !spec ||
+    (spec.type !== 'hydropneumatic_stance' && spec.type !== 'strv_siege_mode') ||
+    state.activeRemaining <= 0
+  ) {
     return { active: false, depressBonusRad: 0, elevBonusRad: 0, hullTiltRad: 0 };
   }
   const DEG = Math.PI / 180;
   return {
     active: true,
-    depressBonusRad: (spec.depressBonusDeg ?? 6) * DEG,
-    elevBonusRad: (spec.elevBonusDeg ?? 8) * DEG,
-    hullTiltRad: (spec.hullTiltDeg ?? 5.5) * DEG,
+    depressBonusRad: (spec.depressBonusDeg ?? (spec.type === 'strv_siege_mode' ? 10 : 6)) * DEG,
+    elevBonusRad: (spec.elevBonusDeg ?? (spec.type === 'strv_siege_mode' ? 10 : 8)) * DEG,
+    hullTiltRad: (spec.hullTiltDeg ?? (spec.type === 'strv_siege_mode' ? 8 : 5.5)) * DEG,
   };
 }
 
@@ -560,6 +681,61 @@ export function isHero120ReconActive(
   spec: TankAbilitySpec | undefined,
 ): boolean {
   return Boolean(state && spec && spec.type === 'hero120_drone' && (state.activeRemaining > 0 || state.primed));
+}
+
+export function isWieselDashActive(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): boolean {
+  return Boolean(state && spec && spec.type === 'wiesel_dash_smoke' && state.activeRemaining > 0);
+}
+
+export function isStrvSiegeActive(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): boolean {
+  return Boolean(state && spec && spec.type === 'strv_siege_mode' && state.activeRemaining > 0);
+}
+
+export function isStrvEntrenchActive(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): boolean {
+  return Boolean(state && spec && spec.type === 'strv_entrench' && state.activeRemaining > 0);
+}
+
+export function isBmptSuppressActive(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): boolean {
+  return Boolean(state && spec && spec.type === 'bmpt_suppress_barrage' && state.activeRemaining > 0);
+}
+
+export function isVt12DriveBoostActive(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): boolean {
+  return Boolean(state && spec && spec.type === 'vt12_drive_boost' && state.activeRemaining > 0);
+}
+
+export function consumeOntosSalvo(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): boolean {
+  if (!state || !spec || spec.type !== 'ontos_salvo' || !state.primed) return false;
+  state.primed = false;
+  state.cooldownRemaining = spec.cooldown ?? 16;
+  return true;
+}
+
+export function consumeVt12TwinSalvo(
+  state: TankAbilityState | null | undefined,
+  spec: TankAbilitySpec | undefined,
+): boolean {
+  if (!state || !spec || spec.type !== 'vt12_twin_salvo' || !state.primed) return false;
+  state.primed = false;
+  state.cooldownRemaining = spec.cooldown ?? 16;
+  return true;
 }
 
 export function stepKstamLock(

@@ -814,6 +814,18 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   let wasKatyushaReloading = false;
   let lastKatyushaWarnAt = -10;
   let katyushaLockedTarget: Tank | null = null;
+  interface PendingOntosSalvo {
+    owner: Tank;
+    remaining: number;
+    nextFireAt: number;
+    interval: number;
+    speed: number;
+    caliber: number;
+    penetrationMm: number;
+    maxRange: number;
+    gunDamage: number;
+  }
+  const pendingOntosSalvos: PendingOntosSalvo[] = [];
 
   const hitcam = new HitCam($<HTMLCanvasElement>('hitcam'));
   const minimap = new Minimap($<HTMLCanvasElement>('minimap'));
@@ -1510,6 +1522,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     const chosenTankId = netTankIdOverride || getSelectedTankId();
     ballistics.clear();
     pendingArtilleryBursts.length = 0;
+    pendingOntosSalvos.length = 0;
     pendingKatyushaSalvo = null;
     wasKatyushaReloading = false;
     katyushaLockedTarget = null;
@@ -1916,6 +1929,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     mode = 'third';
     artyAimGroup.visible = false;
     pendingArtilleryBursts.length = 0;
+    pendingOntosSalvos.length = 0;
     pendingKatyushaSalvo = null;
     wasKatyushaReloading = false;
     katyushaLockedTarget = null;
@@ -2220,6 +2234,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     const pz = tank.alive ? tank.root.position.z : FIRING_RANGE_SPAWN.z;
     const ph = tank.alive ? tank.heading : FIRING_RANGE_SPAWN.heading;
     pendingArtilleryBursts.length = 0;
+    pendingOntosSalvos.length = 0;
     pendingKatyushaSalvo = null;
     wasKatyushaReloading = false;
     katyushaLockedTarget = null;
@@ -2995,6 +3010,22 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     } else if (res.type === 'hero120_drone' && res.primed) {
       audio.play('thermal', tank.root.position, 0.72, true);
       showMsg(t('msgHero120Primed'), '#6eff6b');
+    } else if (res.type === 'bmpt_ataka_atgm' && res.primed) {
+      audio.play('dm63', tank.root.position, 0.65, true);
+      showMsg(t('msgBmptAtakaPrimed'), '#ffd27a');
+    } else if (res.type === 'ontos_salvo' && res.primed) {
+      audio.play('dm63', tank.root.position, 0.62, true);
+      showMsg(t('msgOntosSalvoPrimed'), '#ff9c42');
+    } else if (res.type === 'vt12_twin_salvo' && res.primed) {
+      audio.play('dm63', tank.root.position, 0.68, true);
+      showMsg(t('msgVt12SalvoPrimed'), '#ff9c42');
+    } else if (res.type === 'wiesel_dash_smoke') {
+      spawnGalixSmokeEffect(tank);
+      audio.play('galix', tank.root.position, 0.8, true);
+      showMsg(t('msgWieselDashActivated'), '#78f0ff');
+    } else if (res.type === 'strv_siege_mode') {
+      audio.play('galix', tank.root.position, 0.7, true);
+      showMsg(t('msgStrvSiegeActivated'), '#67f5a3');
     } else if (res.type === 'ambush_ap' && res.primed) {
       audio.play('dm63', tank.root.position, 0.65, true);
       showMsg(t('msgAmbushApPrimed'), '#ffd27a');
@@ -3019,7 +3050,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       (res.type === 'galix_overdrive' ||
         res.type === 'katyusha_overdrive' ||
         res.type === 'afghanit_shield' ||
-        res.type === 'trophy_reflect')
+        res.type === 'trophy_reflect' ||
+        res.type === 'wiesel_dash_smoke' ||
+        res.type === 'strv_siege_mode')
     ) {
       netHooks.onLocalAbility?.(res.type);
     }
@@ -3105,8 +3138,24 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     } else if (res.type === 'strike_shield_overcharge') {
       audio.play('trophyReflect', tank.root.position, 0.85, true);
       showMsg(t('msgStrikeShieldActivated'), '#6eff6b');
+    } else if (res.type === 'strv_entrench') {
+      audio.play('afghanit', tank.root.position, 0.78, true);
+      showMsg(t('msgStrvEntrenchActivated'), '#67f5a3');
+    } else if (res.type === 'bmpt_suppress_barrage') {
+      spawnGalixSmokeEffect(tank);
+      audio.play('barrage', tank.root.position, 0.9, true);
+      showMsg(t('msgBmptSuppressActivated'), '#ff9c42');
+    } else if (res.type === 'vt12_drive_boost') {
+      audio.play('katyushaBoost', tank.root.position, 0.9, true);
+      showMsg(t('msgVt12DriveActivated'), '#78f0ff');
     }
-    if (netActive && res.type === 'strike_shield_overcharge') {
+    if (
+      netActive &&
+      (res.type === 'strike_shield_overcharge' ||
+        res.type === 'strv_entrench' ||
+        res.type === 'bmpt_suppress_barrage' ||
+        res.type === 'vt12_drive_boost')
+    ) {
       netHooks.onLocalAbility?.(res.type);
     }
   }
@@ -3120,7 +3169,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       tank.alive &&
       !spectating &&
       !matchEnded &&
-      (abSpec?.type === 'kstam_missile' || abSpec?.type === 'hero120_drone') &&
+      (abSpec?.type === 'kstam_missile' ||
+        abSpec?.type === 'hero120_drone' ||
+        abSpec?.type === 'bmpt_ataka_atgm') &&
       tank.abilityState?.primed &&
       kstamLockProg >= lockDur - 1e-4 &&
       kstamLockTarget &&
@@ -3575,7 +3626,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       tank.alive &&
       mode !== 'binoc' &&
       !scoreboardOpen &&
-      (tank.spec.ability?.type === 'kstam_missile' || tank.spec.ability?.type === 'hero120_drone') &&
+      (tank.spec.ability?.type === 'kstam_missile' ||
+        tank.spec.ability?.type === 'hero120_drone' ||
+        tank.spec.ability?.type === 'bmpt_ataka_atgm') &&
       tank.abilityState?.primed
     ) {
       kstamHolding = true;
@@ -3804,7 +3857,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
         scoreboardOpen ||
         mode === 'binoc' ||
         !tank.alive ||
-        (tank.spec.ability?.type !== 'kstam_missile' && tank.spec.ability?.type !== 'hero120_drone') ||
+        (tank.spec.ability?.type !== 'kstam_missile' &&
+          tank.spec.ability?.type !== 'hero120_drone' &&
+          tank.spec.ability?.type !== 'bmpt_ataka_atgm') ||
         !tank.abilityState?.primed
       ) {
         return;
@@ -4818,13 +4873,24 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       } else if (abSpec.type === 'trophy_reflect' && abSt.activeRemaining > 0.01) {
         abMode = 'active';
         abStateShort = t('hudAbilityTrophyReflectActive', { t: abSt.activeRemaining.toFixed(1) });
-      } else if (abSpec.type === 'hydropneumatic_stance' && abSt.activeRemaining > 0.01) {
+      } else if (
+        (abSpec.type === 'hydropneumatic_stance' ||
+          abSpec.type === 'strv_siege_mode' ||
+          abSpec.type === 'wiesel_dash_smoke') &&
+        abSt.activeRemaining > 0.01
+      ) {
         abMode = 'active';
-        abStateShort = t('hudAbilityHydroActive', { t: abSt.activeRemaining.toFixed(1) });
+        abStateShort =
+          abSpec.type === 'wiesel_dash_smoke'
+            ? t('hudAbilityActive', { t: abSt.activeRemaining.toFixed(1) })
+            : t('hudAbilityHydroActive', { t: abSt.activeRemaining.toFixed(1) });
       } else if (
         (abSpec.type === 'dm63_apfsds' ||
           abSpec.type === 'kstam_missile' ||
           abSpec.type === 'hero120_drone' ||
+          abSpec.type === 'bmpt_ataka_atgm' ||
+          abSpec.type === 'ontos_salvo' ||
+          abSpec.type === 'vt12_twin_salvo' ||
           abSpec.type === 'ambush_ap' ||
           abSpec.type === 'coalition_barrage' ||
           abSpec.type === 'archer_mrsi' ||
@@ -4849,7 +4915,17 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
               ? t('hudAbilityThermal', { key: abKeyStr })
               : abSpec.type === 'hydropneumatic_stance'
                 ? t('hudAbilityHydroStance', { key: abKeyStr })
-                : abSpec.type === 'kstam_missile'
+                : abSpec.type === 'strv_siege_mode'
+                  ? t('hudAbilityStrvSiege', { key: abKeyStr })
+                  : abSpec.type === 'wiesel_dash_smoke'
+                    ? t('hudAbilityWieselDash', { key: abKeyStr })
+                    : abSpec.type === 'ontos_salvo'
+                      ? t('hudAbilityOntosSalvo', { key: abKeyStr })
+                      : abSpec.type === 'vt12_twin_salvo'
+                        ? t('hudAbilityVt12Salvo', { key: abKeyStr })
+                        : abSpec.type === 'bmpt_ataka_atgm'
+                          ? t('hudAbilityBmptAtaka', { key: abKeyStr })
+                          : abSpec.type === 'kstam_missile'
                   ? t('hudAbilityKstam', { key: abKeyStr })
                   : abSpec.type === 'hero120_drone'
                     ? t('hudAbilityHero120', { key: abKeyStr })
@@ -4917,9 +4993,15 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
             ? t('hudAbility2KatyushaRecon', { key: ab2KeyStr })
             : ab2Spec.type === 'c4i_fcs'
               ? t('hudAbility2C4iFcs', { key: ab2KeyStr })
-              : ab2Spec.type === 'strike_shield_overcharge'
-                ? t('hudAbility2StrikeShield', { key: ab2KeyStr })
-                : t('hudAbility2Barrage', { key: ab2KeyStr });
+              : ab2Spec.type === 'strv_entrench'
+                ? t('hudAbility2StrvEntrench', { key: ab2KeyStr })
+                : ab2Spec.type === 'bmpt_suppress_barrage'
+                  ? t('hudAbility2BmptSuppress', { key: ab2KeyStr })
+                  : ab2Spec.type === 'vt12_drive_boost'
+                    ? t('hudAbility2Vt12Drive', { key: ab2KeyStr })
+                    : ab2Spec.type === 'strike_shield_overcharge'
+                      ? t('hudAbility2StrikeShield', { key: ab2KeyStr })
+                      : t('hudAbility2Barrage', { key: ab2KeyStr });
       if (ab2Lbl !== hudCache.ability2Lbl) {
         hudCache.ability2Lbl = ab2Lbl;
         el.ability2BadgeLbl.textContent = ab2Lbl;
@@ -5088,7 +5170,17 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
                 ? t('tBtnAbilityThermal', { state: abStateShort })
                 : abSpec.type === 'hydropneumatic_stance'
                   ? t('tBtnAbilityHydroStance', { state: abStateShort })
-                  : abSpec.type === 'kstam_missile'
+                  : abSpec.type === 'strv_siege_mode'
+                    ? t('tBtnAbilityStrvSiege', { state: abStateShort })
+                    : abSpec.type === 'wiesel_dash_smoke'
+                      ? t('tBtnAbilityWieselDash', { state: abStateShort })
+                      : abSpec.type === 'ontos_salvo'
+                        ? t('tBtnAbilityOntosSalvo', { state: abStateShort })
+                        : abSpec.type === 'vt12_twin_salvo'
+                          ? t('tBtnAbilityVt12Salvo', { state: abStateShort })
+                          : abSpec.type === 'bmpt_ataka_atgm'
+                            ? t('tBtnAbilityBmptAtaka', { state: abStateShort })
+                            : abSpec.type === 'kstam_missile'
                     ? t('tBtnAbilityKstam', { state: abStateShort })
                     : abSpec.type === 'hero120_drone'
                       ? t('tBtnAbilityHero120', { state: abStateShort })
@@ -5128,9 +5220,15 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
               ? t('tBtnAbilityKatyushaRecon', { state: ab2StateShort })
               : ab2Spec.type === 'c4i_fcs'
                 ? t('tBtnAbilityC4iFcs', { state: ab2StateShort })
-                : ab2Spec.type === 'strike_shield_overcharge'
-                  ? t('tBtnAbilityStrikeShield', { state: ab2StateShort })
-                  : t('tBtnAbilityBarrage', { state: ab2StateShort });
+                : ab2Spec.type === 'strv_entrench'
+                  ? t('tBtnAbilityStrvEntrench', { state: ab2StateShort })
+                  : ab2Spec.type === 'bmpt_suppress_barrage'
+                    ? t('tBtnAbilityBmptSuppress', { state: ab2StateShort })
+                    : ab2Spec.type === 'vt12_drive_boost'
+                      ? t('tBtnAbilityVt12Drive', { state: ab2StateShort })
+                      : ab2Spec.type === 'strike_shield_overcharge'
+                        ? t('tBtnAbilityStrikeShield', { state: ab2StateShort })
+                        : t('tBtnAbilityBarrage', { state: ab2StateShort });
         if (tAb2Txt !== hudCache.tAbility2Txt) {
           hudCache.tAbility2Txt = tAb2Txt;
           el.tBtnAbility2.textContent = tAb2Txt;
@@ -5138,7 +5236,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       }
       const kstamHoldVis = !!(
         abilityVisible &&
-        (abSpec?.type === 'kstam_missile' || abSpec?.type === 'hero120_drone') &&
+        (abSpec?.type === 'kstam_missile' ||
+          abSpec?.type === 'hero120_drone' ||
+          abSpec?.type === 'bmpt_ataka_atgm') &&
         abSt?.primed
       );
       if (kstamHoldVis !== hudCache.tKstamHoldVisible) {
@@ -6730,6 +6830,37 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
         pendingArtilleryBursts.splice(i, 1);
       }
     }
+    for (let i = pendingOntosSalvos.length - 1; i >= 0; i--) {
+      const s = pendingOntosSalvos[i];
+      if (!s.owner.alive || s.remaining <= 0) {
+        pendingOntosSalvos.splice(i, 1);
+        continue;
+      }
+      while (s.remaining > 0 && simTime >= s.nextFireAt) {
+        s.owner.muzzleWorld(_gm);
+        s.owner.gunDirection(_gd);
+        _gd.x += (Math.random() - 0.5) * 0.032;
+        _gd.y += (Math.random() - 0.5) * 0.018;
+        _gd.z += (Math.random() - 0.5) * 0.032;
+        _gd.normalize();
+        s.owner.recoil = 0.9;
+        ballistics.fire({
+          pos: _gm.clone(),
+          dir: _gd.clone(),
+          speed: s.speed,
+          caliber: s.caliber,
+          penetrationMm: s.penetrationMm,
+          maxRange: s.maxRange,
+          type: 'AP',
+          gunDamage: s.gunDamage,
+          owner: s.owner,
+          visualOnly: netActive && !netIsHost,
+        });
+        s.remaining -= 1;
+        s.nextFireAt += s.interval;
+      }
+      if (s.remaining <= 0) pendingOntosSalvos.splice(i, 1);
+    }
     if (pendingKatyushaSalvo) {
       const s = pendingKatyushaSalvo;
       if (!s.owner.alive) {
@@ -7380,12 +7511,54 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
             const hasWorldHit = !!world.raycast(shot.pos, shot.dir, 650);
             const hitSkyEmblem = !hasWorldHit && Boolean(world.isSkyEmblemHit?.(shot.pos, shot.dir));
             const isSkyShot = !hitSkyEmblem && shot.dir.y > 0.08 && isShotIntoSky(shot.dir.y, aim.range, hasWorldHit);
-            ballistics.fire({
-              ...shot,
-              owner: tank,
-              suppressMissVoice: isSkyShot || hitSkyEmblem,
-              visualOnly: netActive && !netIsHost,
-            });
+            if (shot.type === 'ONTOS_SALVO') {
+              const count = (shot as { ontosCount?: number }).ontosCount ?? 6;
+              const interval = (shot as { ontosInterval?: number }).ontosInterval ?? 0.09;
+              ballistics.fire({
+                ...shot,
+                type: 'AP',
+                owner: tank,
+                suppressMissVoice: isSkyShot || hitSkyEmblem,
+                visualOnly: netActive && !netIsHost,
+              });
+              if (count > 1) {
+                pendingOntosSalvos.push({
+                  owner: tank,
+                  remaining: count - 1,
+                  nextFireAt: simTime + interval,
+                  interval,
+                  speed: shot.speed,
+                  caliber: shot.caliber,
+                  penetrationMm: shot.penetrationMm,
+                  maxRange: shot.maxRange,
+                  gunDamage: shot.gunDamage ?? 52,
+                });
+              }
+              showMsg(t('msgOntosSalvoFired', { n: count }), '#ff9c42');
+              kick += mode === 'third' ? 0.032 : 0.01;
+              shake = mode === 'third' ? 0.3 : 0.14;
+            } else {
+              ballistics.fire({
+                ...shot,
+                owner: tank,
+                suppressMissVoice: isSkyShot || hitSkyEmblem,
+                visualOnly: netActive && !netIsHost,
+              });
+              const secondPos = (shot as { twinSecondPos?: THREE.Vector3 }).twinSecondPos;
+              if (secondPos) {
+                ballistics.fire({
+                  ...shot,
+                  pos: secondPos,
+                  owner: tank,
+                  suppressMissVoice: true,
+                  visualOnly: netActive && !netIsHost,
+                });
+                if (netActive) netHooks.onLocalShot?.(readShotNetData({ ...shot, pos: secondPos }), false);
+                showMsg(t('msgVt12SalvoFired'), '#ff9c42');
+                kick += mode === 'third' ? 0.03 : 0.008;
+                shake = mode === 'third' ? 0.28 : 0.1;
+              }
+            }
             if (netActive) netHooks.onLocalShot?.(readShotNetData(shot), false);
             if (shot.type === 'DM63') {
               showMsg(t('msgDm63Fired'), '#78f0ff');
@@ -7554,7 +7727,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       !matchEnded &&
       mode !== 'binoc' &&
       !scoreboardOpen &&
-      (tank.spec.ability?.type === 'kstam_missile' || tank.spec.ability?.type === 'hero120_drone') &&
+      (tank.spec.ability?.type === 'kstam_missile' ||
+        tank.spec.ability?.type === 'hero120_drone' ||
+        tank.spec.ability?.type === 'bmpt_ataka_atgm') &&
       Boolean(tank.abilityState?.primed) &&
       kstamHolding;
     if (kstamCanHold) {
@@ -7986,10 +8161,10 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     }
     if (shot.kind === 'kstam') {
       const ab = rig.tank.spec.ability;
-      if (!ab || (ab.type !== 'kstam_missile' && ab.type !== 'hero120_drone') || !rig.tank.abilityState) return;
+      if (!ab || (ab.type !== 'kstam_missile' && ab.type !== 'hero120_drone' && ab.type !== 'bmpt_ataka_atgm') || !rig.tank.abilityState) return;
       if (rig.tank.abilityState.cooldownRemaining > NET_ABILITY_COOLDOWN_TOLERANCE_SEC) return;
       rig.tank.abilityState.primed = false;
-      rig.tank.abilityState.cooldownRemaining = ab.cooldown ?? (ab.type === 'hero120_drone' ? 22 : 18);
+      rig.tank.abilityState.cooldownRemaining = ab.cooldown ?? (ab.type === 'hero120_drone' ? 22 : ab.type === 'bmpt_ataka_atgm' ? 16 : 18);
       rig.tank.recoil = 1;
       const target = netTankByUidOrBot(shot.targetUid, shot.targetBotIndex);
       const targetPoint = target
@@ -8083,7 +8258,11 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   function netShowAbility(uid: string, ability: NetAbilityType) {
     const rig = remoteRigs.get(uid);
     if (!rig || !rig.tank.alive) return;
-    const isSecondary = ability === 'strike_shield_overcharge';
+    const isSecondary =
+      ability === 'strike_shield_overcharge' ||
+      ability === 'strv_entrench' ||
+      ability === 'bmpt_suppress_barrage' ||
+      ability === 'vt12_drive_boost';
     const res = applyRemoteAbilityActivation(
       isSecondary ? rig.tank.secondaryAbilityState : rig.tank.abilityState,
       isSecondary ? rig.tank.spec.secondaryAbility : rig.tank.spec.ability,
@@ -8095,9 +8274,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       rig.tank.triggerGalixPodAnim();
       spawnGalixSmokeEffect(rig.tank);
       audio.play('galix', rig.tank.root.position, 0.9, false);
-    } else if (res.type === 'katyusha_overdrive') {
+    } else if (res.type === 'katyusha_overdrive' || res.type === 'vt12_drive_boost') {
       audio.play('katyushaBoost', rig.tank.root.position, 0.9, false);
-    } else if (res.type === 'afghanit_shield') {
+    } else if (res.type === 'afghanit_shield' || res.type === 'strv_entrench') {
       audio.play('afghanit', rig.tank.root.position, 0.85, false);
     } else if (res.type === 'trophy_reflect' || res.type === 'strike_shield_overcharge') {
       audio.play('trophyReflect', rig.tank.root.position, 0.85, false);
@@ -8577,6 +8756,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     audio.music('off');
     clearGalixGrenades();
     pendingArtilleryBursts.length = 0;
+    pendingOntosSalvos.length = 0;
     pendingKatyushaSalvo = null;
     scene.remove(artyAimGroup);
     artySpreadGeo.dispose();

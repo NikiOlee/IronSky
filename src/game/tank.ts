@@ -25,7 +25,9 @@ import { createApsState, stepApsState, type TrophyApsState } from './aps';
 import {
   activateAbility,
   consumeKstamLaunch,
+  consumeOntosSalvo,
   consumePrimedShot,
+  consumeVt12TwinSalvo,
   createAbilityState,
   getBarrageMultipliers,
   getC4iState,
@@ -183,6 +185,9 @@ function camoTexture(
     | 'rokK2'
     | 'japanJgsdf'
     | 'kf51Panther'
+    | 'wieselBundeswehr'
+    | 'ontosMarine'
+    | 'vt12Proto'
     | 'spgDarkGreen' = 'soviet',
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -219,9 +224,15 @@ function camoTexture(
                                 ? '#3f4c2f'
                                 : variant === 'kf51Panther'
                                   ? '#343c35'
-                                  : variant === 'spgDarkGreen'
-                                    ? '#2e3e24'
-                                    : '#4e5b34';
+                                  : variant === 'wieselBundeswehr'
+                                    ? '#3e4d31'
+                                    : variant === 'ontosMarine'
+                                      ? '#4d5738'
+                                      : variant === 'vt12Proto'
+                                        ? '#565d63'
+                                        : variant === 'spgDarkGreen'
+                                          ? '#2e3e24'
+                                          : '#4e5b34';
   g.fillRect(0, 0, 128, 128);
   const cols =
     variant === 'american'
@@ -254,9 +265,15 @@ function camoTexture(
                                 ? ['#513c26', '#2d3720', '#5a452d', '#344126']
                                 : variant === 'kf51Panther'
                                   ? ['#202622', '#737f52', '#475142', '#171b19']
-                                  : variant === 'spgDarkGreen'
-                                    ? ['#222e1b', '#384a2d', '#1a2415', '#324227']
-                                    : ['#384324', '#6b6f3f', '#2d371c', '#5e653a'];
+                                  : variant === 'wieselBundeswehr'
+                                    ? ['#593e27', '#1d211c', '#4c5e38', '#303b25']
+                                    : variant === 'ontosMarine'
+                                      ? ['#3a432a', '#6b6d49', '#2b3120', '#585f3d']
+                                      : variant === 'vt12Proto'
+                                        ? ['#3d4348', '#6e767d', '#2b2f33', '#52595e']
+                                        : variant === 'spgDarkGreen'
+                                          ? ['#222e1b', '#384a2d', '#1a2415', '#324227' ]
+                                          : ['#384324', '#6b6f3f', '#2d371c', '#5e653a'];
   for (let i = 0; i < 28; i++) {
     g.fillStyle = cols[i % cols.length];
     g.beginPath();
@@ -597,6 +614,14 @@ export class Tank {
   reloadTimer = 0;
   private _lastReloadDuration = 4.0;
   recoil = 0;
+  magRounds = 0;
+  twinBarrelSide: 0 | 1 = 0;
+  private _twinLeftRecoil = 0;
+  private _twinRightRecoil = 0;
+  private _barrelLeftGroup: THREE.Group | null = null;
+  private _barrelRightGroup: THREE.Group | null = null;
+  private _muzzleLeft: THREE.Object3D | null = null;
+  private _muzzleRight: THREE.Object3D | null = null;
   shootAndScootT = 0;
   recentShotT = 0;
   c4iSpottedT = 0;
@@ -770,20 +795,35 @@ export class Tank {
     const isArcher = this.spec.id === 'archer';
     const isKatyusha = this.spec.id === 'katyusha';
     const isPaladin = this.spec.id === 'm109a6_paladin';
+    const isWiesel = this.spec.id === 'wiesel1a4';
+    const isOntos = this.spec.id === 'm50ontos';
+    const isStrv103 = this.spec.id === 'strv103c';
+    const isBmpt = this.spec.id === 'bmpt_terminator';
+    const isVt12 = this.spec.id === 'vt1_2';
     const isAbramsModern = isM1A2Sep || isM1A2SepV3;
+    this._barrelLeftGroup = null;
+    this._barrelRightGroup = null;
+    this._muzzleLeft = null;
+    this._muzzleRight = null;
     const hullTex =
       isMaus || isMarder
         ? dunkelgrauTexture()
         : isSu14 || isKatyusha
           ? ussr4boTexture()
-          : isKoalitsiya
+          : isKoalitsiya || isBmpt
             ? modernRussiaDarkTexture()
-            : isArcher
+            : isArcher || isStrv103
               ? swedishM90Texture()
               : camoTexture(
                   isPtSau
                     ? 'spgDarkGreen'
-                    : isM60
+                    : isWiesel
+                      ? 'wieselBundeswehr'
+                      : isOntos
+                        ? 'ontosMarine'
+                        : isVt12
+                          ? 'vt12Proto'
+                          : isM60
                       ? 'american'
                       : isLeopard2A4
                         ? 'natoGerman'
@@ -4111,6 +4151,479 @@ export class Tank {
       this.binocObj = new THREE.Object3D();
       this.binocObj.position.set(0, 1.98, -0.35);
       tg.add(this.binocObj);
+    } else if (isWiesel) {
+      // Wiesel 1A4 (Germany): tiny ultra-agile scout tankette (~40% smaller than T-55)
+      // with compact turret & rapid-fire 20mm MK 20 autocannon
+      const hull = new THREE.Mesh(
+        prism(
+          [
+            [-1.62, 0.28],
+            [1.42, 0.28],
+            [1.72, 0.56],
+            [0.88, 1.02],
+            [-1.56, 1.02],
+            [-1.68, 0.66],
+          ],
+          1.48,
+        ),
+        hullMat,
+      );
+      this.hullGroup.add(hull);
+      add(new THREE.BoxGeometry(1.1, 0.08, 0.72), darkMat, 0, 1.04, -0.88);
+      add(new THREE.BoxGeometry(0.18, 0.1, 0.12), metalMat, 0.52, 0.84, 1.54);
+      add(new THREE.BoxGeometry(0.18, 0.1, 0.12), metalMat, -0.52, 0.84, 1.54);
+      const wTracks = buildTankTracks(
+        this.hullGroup,
+        {
+          trackX: 0.9,
+          trackWidth: 0.3,
+          beltThickness: 0.04,
+          wheelY: 0.3,
+          wheelR: 0.26,
+          wheelPositionsZ: [-1.1, -0.36, 0.38, 1.08],
+          idlerZ: 1.48,
+          idlerY: 0.52,
+          idlerR: 0.22,
+          sprocketZ: -1.48,
+          sprocketY: 0.52,
+          sprocketR: 0.22,
+          returnRollersZ: [-0.72, 0.0, 0.72],
+          returnRollerR: 0.08,
+          sprocketTeeth: 10,
+          fenderY: 0.72,
+          mudguardFrontZ: 1.68,
+          mudguardRearZ: -1.66,
+        },
+        { hullMat, darkMat, metalMat },
+      );
+      this.tracks.push(...wTracks.tracks);
+      this.wheels.push(...wTracks.wheels);
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.32, 0.05, 3.25), hullMat, sx * 0.9, 0.74, 0.0);
+        add(new THREE.BoxGeometry(0.06, 0.26, 3.0), darkMat, sx * 1.08, 0.58, 0.0);
+      }
+
+      this.turretGroup = new THREE.Group();
+      this.turretGroup.position.set(0, 1.04, -0.18);
+      this.hullGroup.add(this.turretGroup);
+      const tg = this.turretGroup;
+      add(new THREE.BoxGeometry(0.84, 0.5, 0.96), hullMat, 0, 0.26, 0, tg);
+      add(new THREE.BoxGeometry(0.36, 0.14, 0.36), darkMat, -0.16, 0.56, -0.1, tg);
+      add(new THREE.CylinderGeometry(0.05, 0.05, 0.26, 8), darkMat, 0.22, 0.62, -0.2, tg);
+      addEmblem('germany_cross', 0.43, 0.26, -0.12, Math.PI / 2, tg, 0.34);
+      addEmblem('germany_cross', -0.43, 0.26, -0.12, -Math.PI / 2, tg, 0.34);
+
+      this.gunPivot = new THREE.Group();
+      this.gunPivot.position.set(0, 0.32, 0.42);
+      tg.add(this.gunPivot);
+      this.barrelGroup = new THREE.Group();
+      this.gunPivot.add(this.barrelGroup);
+      const mk20Geo = new THREE.CylinderGeometry(0.04, 0.05, 2.05, 10);
+      mk20Geo.rotateX(Math.PI / 2);
+      add(mk20Geo, metalMat, 0, 0, 0.98, this.barrelGroup);
+      const flashGeo = new THREE.CylinderGeometry(0.065, 0.045, 0.24, 10);
+      flashGeo.rotateX(Math.PI / 2);
+      add(flashGeo, darkMat, 0, 0, 2.02, this.barrelGroup);
+      add(new THREE.BoxGeometry(0.24, 0.22, 0.26), darkMat, 0, 0, 0.1, this.gunPivot);
+
+      this.muzzle = new THREE.Object3D();
+      this.muzzle.position.set(0, 0, 2.18);
+      this.barrelGroup.add(this.muzzle);
+      this.mgMuzzle = new THREE.Object3D();
+      this.mgMuzzle.position.set(0.24, 0.12, 0.6);
+      this.gunPivot.add(this.mgMuzzle);
+
+      this.sightObj = new THREE.Object3D();
+      this.sightObj.position.set(0, 0.64, 0.45);
+      tg.add(this.sightObj);
+      this.binocObj = new THREE.Object3D();
+      this.binocObj.position.set(0, 1.15, -0.1);
+      tg.add(this.binocObj);
+    } else if (isOntos) {
+      // M50 Ontos (USA): tiny pyramidal wedge hull with 6 external 106mm M40 recoilless rifles
+      const hull = new THREE.Mesh(
+        prism(
+          [
+            [-1.92, 0.34],
+            [1.68, 0.34],
+            [1.96, 0.72],
+            [1.06, 1.32],
+            [-1.78, 1.32],
+            [-1.96, 0.86],
+          ],
+          2.08,
+        ),
+        hullMat,
+      );
+      this.hullGroup.add(hull);
+      add(new THREE.BoxGeometry(1.58, 0.1, 0.92), darkMat, 0, 1.34, -1.16);
+      addEmblem('usa_star', 1.05, 0.9, 0.1, Math.PI / 2, this.hullGroup, 0.42);
+      addEmblem('usa_star', -1.05, 0.9, 0.1, -Math.PI / 2, this.hullGroup, 0.42);
+
+      const oTracks = buildTankTracks(
+        this.hullGroup,
+        {
+          trackX: 1.24,
+          trackWidth: 0.38,
+          beltThickness: 0.045,
+          wheelY: 0.36,
+          wheelR: 0.31,
+          wheelPositionsZ: [-1.32, -0.44, 0.44, 1.32],
+          idlerZ: 1.76,
+          idlerY: 0.6,
+          idlerR: 0.25,
+          sprocketZ: -1.76,
+          sprocketY: 0.58,
+          sprocketR: 0.26,
+          returnRollersZ: [-0.88, 0.0, 0.88],
+          returnRollerR: 0.09,
+          sprocketTeeth: 10,
+          fenderY: 0.86,
+          mudguardFrontZ: 1.94,
+          mudguardRearZ: -1.94,
+        },
+        { hullMat, darkMat, metalMat },
+      );
+      this.tracks.push(...oTracks.tracks);
+      this.wheels.push(...oTracks.wheels);
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.4, 0.06, 3.84), hullMat, sx * 1.24, 0.88, 0.0);
+      }
+
+      // Iconic roof trunnion mount carrying 6 fanned 106mm recoilless rifle tubes (3 per side)
+      this.turretGroup = new THREE.Group();
+      this.turretGroup.position.set(0, 1.34, 0.05);
+      this.hullGroup.add(this.turretGroup);
+      const tg = this.turretGroup;
+      add(new THREE.BoxGeometry(0.86, 0.38, 0.92), hullMat, 0, 0.19, -0.08, tg);
+      add(new THREE.CylinderGeometry(0.24, 0.28, 0.18, 12), darkMat, 0, 0.46, -0.18, tg);
+
+      this.gunPivot = new THREE.Group();
+      this.gunPivot.position.set(0, 0.42, 0.0);
+      tg.add(this.gunPivot);
+      this.barrelGroup = new THREE.Group();
+      this.gunPivot.add(this.barrelGroup);
+      add(new THREE.BoxGeometry(2.26, 0.12, 0.22), darkMat, 0, 0, 0.06, this.barrelGroup);
+      const tubeGeo = new THREE.CylinderGeometry(0.085, 0.098, 3.2, 10);
+      tubeGeo.rotateX(Math.PI / 2);
+      const ventGeo = new THREE.CylinderGeometry(0.115, 0.09, 0.28, 10);
+      ventGeo.rotateX(Math.PI / 2);
+      const tubeOffsets: Array<[number, number]> = [
+        [-0.78, 0.0],
+        [-1.08, 0.06],
+        [-0.92, 0.28],
+        [0.78, 0.0],
+        [1.08, 0.06],
+        [0.92, 0.28],
+      ];
+      for (const [tx, ty] of tubeOffsets) {
+        add(tubeGeo, metalMat, tx, ty, 0.2, this.barrelGroup);
+        add(ventGeo, darkMat, tx, ty, -1.42, this.barrelGroup);
+      }
+
+      this.muzzle = new THREE.Object3D();
+      this.muzzle.position.set(0, 0.12, 1.9);
+      this.barrelGroup.add(this.muzzle);
+      this.mgMuzzle = new THREE.Object3D();
+      this.mgMuzzle.position.set(0, 0.56, 0.45);
+      tg.add(this.mgMuzzle);
+
+      this.sightObj = new THREE.Object3D();
+      this.sightObj.position.set(0, 0.65, 0.55);
+      tg.add(this.sightObj);
+      this.binocObj = new THREE.Object3D();
+      this.binocObj.position.set(0, 1.25, -0.15);
+      tg.add(this.binocObj);
+    } else if (isStrv103) {
+      // Strv 103C (Sweden): iconic turretless wedge S-Tank with external dozer blade & ribbed glacis
+      const hull = new THREE.Mesh(
+        prism(
+          [
+            [-3.42, 0.46],
+            [3.25, 0.46],
+            [3.78, 0.72],
+            [0.85, 1.56],
+            [-2.92, 1.56],
+            [-3.52, 1.04],
+          ],
+          3.1,
+        ),
+        hullMat,
+      );
+      this.hullGroup.add(hull);
+      // Dozer blade + anti-HEAT horizontal armor ribs on sloped glacis
+      add(new THREE.BoxGeometry(3.16, 0.34, 0.16), metalMat, 0, 0.58, 3.74);
+      for (let ri = 0; ri < 7; ri++) {
+        const rz = 3.25 - ri * 0.34;
+        const ry = 0.88 + ri * 0.105;
+        add(new THREE.BoxGeometry(2.65, 0.045, 0.055), darkMat, 0, ry, rz);
+      }
+      add(new THREE.BoxGeometry(2.15, 0.1, 1.65), darkMat, 0, 1.6, -1.92);
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.46, 0.07, 6.72), hullMat, sx * 1.78, 1.0, 0.0);
+        add(new THREE.BoxGeometry(0.18, 0.38, 1.38), fuelMat, sx * 1.68, 1.18, -2.55);
+      }
+      const sTracks = buildTankTracks(
+        this.hullGroup,
+        {
+          trackX: 1.78,
+          trackWidth: 0.52,
+          beltThickness: 0.055,
+          wheelY: 0.42,
+          wheelR: 0.37,
+          wheelPositionsZ: [-2.45, -0.82, 0.82, 2.45],
+          idlerZ: 3.28,
+          idlerY: 0.64,
+          idlerR: 0.28,
+          sprocketZ: -3.28,
+          sprocketY: 0.64,
+          sprocketR: 0.28,
+          returnRollersZ: [-1.64, 0.0, 1.64],
+          returnRollerR: 0.1,
+          sprocketTeeth: 12,
+          fenderY: 1.0,
+          mudguardFrontZ: 3.52,
+          mudguardRearZ: -3.52,
+        },
+        { hullMat, darkMat, metalMat },
+      );
+      this.tracks.push(...sTracks.tracks);
+      this.wheels.push(...sTracks.wheels);
+
+      this.turretGroup = new THREE.Group();
+      this.turretGroup.position.set(0, 1.24, 0.72);
+      this.hullGroup.add(this.turretGroup);
+      const tg = this.turretGroup;
+      // Low armored cupola + commander sight on top deck
+      add(new THREE.CylinderGeometry(0.32, 0.36, 0.24, 14), hullMat, -0.72, 0.46, -1.15, tg);
+      add(new THREE.BoxGeometry(0.28, 0.22, 0.32), darkMat, 0.72, 0.46, -1.15, tg);
+
+      this.gunPivot = new THREE.Group();
+      this.gunPivot.position.set(0, 0.02, 0.9);
+      tg.add(this.gunPivot);
+      this.barrelGroup = new THREE.Group();
+      this.gunPivot.add(this.barrelGroup);
+      const l74Geo = new THREE.CylinderGeometry(0.085, 0.115, 5.1, 14);
+      l74Geo.rotateX(Math.PI / 2);
+      add(l74Geo, metalMat, 0, 0, 2.45, this.barrelGroup);
+      const fumeGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.68, 12);
+      fumeGeo.rotateX(Math.PI / 2);
+      add(fumeGeo, hullMat, 0, 0, 2.95, this.barrelGroup);
+
+      this.muzzle = new THREE.Object3D();
+      this.muzzle.position.set(0, 0, 5.05);
+      this.barrelGroup.add(this.muzzle);
+      this.mgMuzzle = new THREE.Object3D();
+      this.mgMuzzle.position.set(0.55, 0.46, -0.6);
+      tg.add(this.mgMuzzle);
+
+      this.sightObj = new THREE.Object3D();
+      this.sightObj.position.set(0, 0.56, 0.45);
+      tg.add(this.sightObj);
+      this.binocObj = new THREE.Object3D();
+      this.binocObj.position.set(0, 1.35, -0.65);
+      tg.add(this.binocObj);
+    } else if (isBmpt) {
+      // BMPT Terminator (Russia): heavy T-72/T-90 chassis with twin 30mm 2A42 autocannons
+      // and 4 side-mounted Ataka ATGM launcher tubes on unmanned combat module
+      const hull = new THREE.Mesh(
+        prism(
+          [
+            [-3.58, 0.44],
+            [3.22, 0.44],
+            [3.68, 0.9],
+            [2.05, 1.56],
+            [-3.48, 1.56],
+            [-3.64, 1.06],
+          ],
+          3.16,
+        ),
+        hullMat,
+      );
+      this.hullGroup.add(hull);
+      add(new THREE.BoxGeometry(2.6, 0.18, 0.9), darkMat, 0, 1.28, 2.86);
+      add(new THREE.BoxGeometry(2.2, 0.08, 1.9), darkMat, 0, 1.59, -2.28);
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.58, 0.075, 7.0), hullMat, sx * 1.84, 1.18, 0.0);
+        add(new THREE.BoxGeometry(0.14, 0.54, 6.7), hullMat, sx * 2.18, 0.88, 0.0);
+        for (let bi = 0; bi < 6; bi++) {
+          add(new THREE.BoxGeometry(0.16, 0.44, 0.98), darkMat, sx * 2.26, 0.9, 2.52 - bi * 1.02);
+        }
+        add(new THREE.BoxGeometry(0.32, 0.3, 1.25), fuelMat, sx * 1.58, 1.34, -2.45);
+      }
+
+      const bTracks = buildTankTracks(
+        this.hullGroup,
+        {
+          trackX: 1.84,
+          trackWidth: 0.56,
+          beltThickness: 0.056,
+          wheelY: 0.44,
+          wheelR: 0.39,
+          wheelPositionsZ: [-2.72, -1.64, -0.56, 0.52, 1.6, 2.68],
+          idlerZ: 3.38,
+          idlerY: 0.72,
+          idlerR: 0.28,
+          sprocketZ: -3.38,
+          sprocketY: 0.7,
+          sprocketR: 0.3,
+          returnRollersZ: [-2.18, -0.56, 1.06, 2.68],
+          returnRollerR: 0.1,
+          sprocketTeeth: 12,
+          fenderY: 1.18,
+          mudguardFrontZ: 3.65,
+          mudguardRearZ: -3.62,
+        },
+        { hullMat, darkMat, metalMat },
+      );
+      this.tracks.push(...bTracks.tracks);
+      this.wheels.push(...bTracks.wheels);
+
+      this.turretGroup = new THREE.Group();
+      this.turretGroup.position.set(0, 1.58, 0.1);
+      this.hullGroup.add(this.turretGroup);
+      const tg = this.turretGroup;
+      add(new THREE.BoxGeometry(1.56, 0.62, 1.72), hullMat, 0, 0.31, -0.1, tg);
+      add(new THREE.BoxGeometry(0.54, 0.38, 0.54), darkMat, 0, 0.78, -0.22, tg);
+      addEmblem('russia_tricolor', 0.8, 0.34, -0.15, Math.PI / 2, tg, 0.44);
+      addEmblem('russia_tricolor', -0.8, 0.34, -0.15, -Math.PI / 2, tg, 0.44);
+
+      // 4 side-mounted Ataka ATGM tubes (2 left + 2 right)
+      const atgmGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.88, 10);
+      atgmGeo.rotateX(Math.PI / 2);
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.24, 0.18, 0.6), darkMat, sx * 0.92, 0.42, -0.12, tg);
+        add(atgmGeo, fuelMat, sx * 1.16, 0.34, -0.05, tg);
+        add(atgmGeo, fuelMat, sx * 1.16, 0.6, -0.05, tg);
+      }
+
+      this.gunPivot = new THREE.Group();
+      this.gunPivot.position.set(0, 0.36, 0.62);
+      tg.add(this.gunPivot);
+      this.barrelGroup = new THREE.Group();
+      this.gunPivot.add(this.barrelGroup);
+      const ac30Geo = new THREE.CylinderGeometry(0.055, 0.068, 3.05, 10);
+      ac30Geo.rotateX(Math.PI / 2);
+      add(ac30Geo, metalMat, -0.22, 0, 1.48, this.barrelGroup);
+      add(ac30Geo, metalMat, 0.22, 0, 1.48, this.barrelGroup);
+      add(new THREE.BoxGeometry(0.68, 0.28, 0.56), darkMat, 0, 0, 0.16, this.gunPivot);
+
+      this.muzzle = new THREE.Object3D();
+      this.muzzle.position.set(0, 0, 3.05);
+      this.barrelGroup.add(this.muzzle);
+      this.mgMuzzle = new THREE.Object3D();
+      this.mgMuzzle.position.set(0.42, 0.16, 1.2);
+      this.gunPivot.add(this.mgMuzzle);
+
+      this.sightObj = new THREE.Object3D();
+      this.sightObj.position.set(0, 0.96, 0.5);
+      tg.add(this.sightObj);
+      this.binocObj = new THREE.Object3D();
+      this.binocObj.position.set(0, 1.65, -0.25);
+      tg.add(this.binocObj);
+    } else if (isVt12) {
+      // VT1-2 (Germany): wide low casemate prototype with dual parallel 120mm Rh-120 L/44 cannons
+      const hull = new THREE.Mesh(
+        prism(
+          [
+            [-3.45, 0.44],
+            [3.22, 0.44],
+            [3.65, 0.92],
+            [2.12, 1.54],
+            [-3.42, 1.54],
+            [-3.52, 1.02],
+          ],
+          3.48,
+        ),
+        hullMat,
+      );
+      this.hullGroup.add(hull);
+      add(new THREE.BoxGeometry(2.68, 0.12, 2.1), darkMat, 0, 1.58, -2.05);
+      add(new THREE.BoxGeometry(0.46, 0.34, 0.52), darkMat, 0, 1.72, 0.15);
+      addEmblem('germany_cross', 1.77, 1.16, -0.25, Math.PI / 2, this.hullGroup, 0.48);
+      addEmblem('germany_cross', -1.77, 1.16, -0.25, -Math.PI / 2, this.hullGroup, 0.48);
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.56, 0.08, 6.85), hullMat, sx * 1.98, 1.1, 0.0);
+        add(new THREE.BoxGeometry(0.12, 0.48, 6.55), hullMat, sx * 2.28, 0.84, 0.0);
+      }
+
+      const vTracks = buildTankTracks(
+        this.hullGroup,
+        {
+          trackX: 1.98,
+          trackWidth: 0.58,
+          beltThickness: 0.056,
+          wheelY: 0.44,
+          wheelR: 0.39,
+          wheelPositionsZ: [-2.65, -1.58, -0.52, 0.54, 1.6, 2.65],
+          idlerZ: 3.32,
+          idlerY: 0.72,
+          idlerR: 0.28,
+          sprocketZ: -3.32,
+          sprocketY: 0.7,
+          sprocketR: 0.3,
+          returnRollersZ: [-2.12, -0.52, 1.08, 2.65],
+          returnRollerR: 0.1,
+          sprocketTeeth: 12,
+          fenderY: 1.1,
+          mudguardFrontZ: 3.56,
+          mudguardRearZ: -3.56,
+        },
+        { hullMat, darkMat, metalMat },
+      );
+      this.tracks.push(...vTracks.tracks);
+      this.wheels.push(...vTracks.wheels);
+
+      this.turretGroup = new THREE.Group();
+      this.turretGroup.position.set(0, 1.38, 0.65);
+      this.hullGroup.add(this.turretGroup);
+      const tg = this.turretGroup;
+      this.gunPivot = new THREE.Group();
+      this.gunPivot.position.set(0, 0.0, 0.7);
+      tg.add(this.gunPivot);
+      this.barrelGroup = new THREE.Group();
+      this.gunPivot.add(this.barrelGroup);
+
+      const bGeo = new THREE.CylinderGeometry(0.095, 0.125, 5.2, 14);
+      bGeo.rotateX(Math.PI / 2);
+      const fGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.72, 12);
+      fGeo.rotateX(Math.PI / 2);
+
+      // Left barrel group (+X in tank forward=+Z local coordinates)
+      this._barrelLeftGroup = new THREE.Group();
+      this._barrelLeftGroup.position.set(0.72, 0, 0);
+      this.barrelGroup.add(this._barrelLeftGroup);
+      add(bGeo, metalMat, 0, 0, 2.55, this._barrelLeftGroup);
+      add(fGeo, hullMat, 0, 0, 2.95, this._barrelLeftGroup);
+      add(new THREE.BoxGeometry(0.56, 0.44, 0.65), darkMat, 0.72, 0, 0.25, this.gunPivot);
+      this._muzzleLeft = new THREE.Object3D();
+      this._muzzleLeft.position.set(0, 0, 5.2);
+      this._barrelLeftGroup.add(this._muzzleLeft);
+
+      // Right barrel group (-X)
+      this._barrelRightGroup = new THREE.Group();
+      this._barrelRightGroup.position.set(-0.72, 0, 0);
+      this.barrelGroup.add(this._barrelRightGroup);
+      add(bGeo, metalMat, 0, 0, 2.55, this._barrelRightGroup);
+      add(fGeo, hullMat, 0, 0, 2.95, this._barrelRightGroup);
+      add(new THREE.BoxGeometry(0.56, 0.44, 0.65), darkMat, -0.72, 0, 0.25, this.gunPivot);
+      this._muzzleRight = new THREE.Object3D();
+      this._muzzleRight.position.set(0, 0, 5.2);
+      this._barrelRightGroup.add(this._muzzleRight);
+
+      this.muzzle = new THREE.Object3D();
+      this.muzzle.position.set(0, 0, 5.2);
+      this.barrelGroup.add(this.muzzle);
+      this.mgMuzzle = new THREE.Object3D();
+      this.mgMuzzle.position.set(0, 0.34, 0.45);
+      tg.add(this.mgMuzzle);
+
+      this.sightObj = new THREE.Object3D();
+      this.sightObj.position.set(0, 0.56, 0.5);
+      tg.add(this.sightObj);
+      this.binocObj = new THREE.Object3D();
+      this.binocObj.position.set(0, 1.48, -0.5);
+      tg.add(this.binocObj);
     } else if (isPtSau) {
       // Anti-Tank SPG (ПТ-САУ): squat low-profile turretless hull with massive steeply sloped fixed casemate,
       // long 130mm gun mounted in frontal embrasure, and textured dark-green barrel camo netting.
@@ -5684,9 +6197,9 @@ export class Tank {
     this._lodMat.color.g *= this.tint[1];
     this._lodMat.color.b *= this.tint[2];
     this._lodProxy = new THREE.Group();
-    const hullW = isMaus ? 3.7 : isMarder ? 2.65 : isArcher ? 2.75 : isKatyusha ? 2.35 : isType10 ? 3.18 : isKf51 ? 3.56 : 3.35;
-    const hullH = isMaus ? 1.7 : isPtSau ? 0.92 : isSu14 ? 0.95 : isMarder ? 0.85 : isArcher ? 1.05 : isKatyusha ? 0.8 : isType10 ? 1.06 : isKf51 ? 1.28 : 1.25;
-    const hullL = isMaus || isSu14 ? 8.8 : isArcher ? 9.0 : isKatyusha ? 7.6 : isMarder ? 5.3 : isT14 ? 8.1 : isType10 ? 6.5 : isKf51 ? 7.5 : 6.9;
+    const hullW = isMaus ? 3.7 : isWiesel ? 1.85 : isOntos ? 2.45 : isMarder ? 2.65 : isArcher ? 2.75 : isKatyusha ? 2.35 : isType10 ? 3.18 : isKf51 ? 3.56 : isVt12 ? 3.72 : 3.35;
+    const hullH = isMaus ? 1.7 : isWiesel ? 0.72 : isOntos ? 0.96 : isStrv103 ? 0.96 : isPtSau ? 0.92 : isSu14 ? 0.95 : isMarder ? 0.85 : isArcher ? 1.05 : isKatyusha ? 0.8 : isType10 ? 1.06 : isKf51 ? 1.28 : isVt12 ? 1.08 : 1.25;
+    const hullL = isMaus || isSu14 ? 8.8 : isWiesel ? 3.2 : isOntos ? 3.9 : isArcher ? 9.0 : isKatyusha ? 7.6 : isMarder ? 5.3 : isT14 ? 8.1 : isType10 ? 6.5 : isKf51 ? 7.5 : 6.9;
     const lodHull = new THREE.Mesh(new THREE.BoxGeometry(hullW, hullH, hullL), this._lodMat);
     lodHull.position.set(0, hullH * 0.5 + 0.38, 0);
     this._lodProxy.add(lodHull);
@@ -5857,9 +6370,24 @@ export class Tank {
     const isArcher = this.spec.id === 'archer';
     const isKatyusha = this.spec.id === 'katyusha';
     const isPaladin = this.spec.id === 'm109a6_paladin';
+    const isWiesel = this.spec.id === 'wiesel1a4';
+    const isOntos = this.spec.id === 'm50ontos';
+    const isStrv103 = this.spec.id === 'strv103c';
+    const isBmpt = this.spec.id === 'bmpt_terminator';
+    const isVt12 = this.spec.id === 'vt1_2';
     const L = isMaus
       ? 4.4
-      : isArcher
+      : isWiesel
+        ? 1.65
+        : isOntos
+          ? 1.95
+          : isStrv103
+            ? 3.45
+            : isVt12
+              ? 3.48
+              : isBmpt
+                ? 3.48
+                : isArcher
         ? 4.45
         : isKatyusha
           ? 3.85
@@ -5890,7 +6418,7 @@ export class Tank {
                                 : isT90M
                                   ? 3.45
                                   : 3.2;
-    const W = isMaus ? 1.95 : isM1A2Sep || isKf51 ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : isType10 ? 1.72 : 1.8;
+    const W = isMaus ? 1.95 : isWiesel ? 0.92 : isOntos ? 1.24 : isVt12 ? 1.92 : isStrv103 ? 1.72 : isBmpt ? 1.8 : isM1A2Sep || isKf51 ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : isType10 ? 1.72 : 1.8;
     const pose = computeHullGroundPose(x, z, this.heading, L, W, this.world.heightAt);
     this.slope = pose.slope;
     this._crestFlex = pose.crestFlex;
@@ -5957,14 +6485,30 @@ export class Tank {
                                             ? 1.46
                                             : this.spec.id === 'kf51panther'
                                               ? 1.68
-                                              : 1.69;
+                                              : this.spec.id === 'wiesel1a4'
+                                                ? 1.04
+                                                : this.spec.id === 'm50ontos'
+                                                  ? 1.34
+                                                  : this.spec.id === 'strv103c'
+                                                    ? 1.24
+                                                    : this.spec.id === 'bmpt_terminator'
+                                                      ? 1.58
+                                                      : this.spec.id === 'vt1_2'
+                                                        ? 1.38
+                                                        : 1.69;
     this.root.rotation.set(-this._pitchUp, this.heading, this._rollLeftUp);
     this.hullGroup.rotation.x = this._springX + this._hydroTiltX;
     this.turretGroup.rotation.y = this.turretYaw;
     this.turretGroup.position.y = baseTurretY + this._turretLift;
     this.turretGroup.rotation.z = this._wreckTilt;
     this.gunPivot.rotation.x = -this.gunElev - (this.stats.stabilized ? this._springX : 0) - this._hydroTiltX;
-    this.barrelGroup.position.z = this.spec.id === 'katyusha' ? 0 : -0.55 * this.recoil * this.recoil;
+    if (this._barrelLeftGroup && this._barrelRightGroup) {
+      this.barrelGroup.position.z = 0;
+      this._barrelLeftGroup.position.z = -0.58 * this._twinLeftRecoil * this._twinLeftRecoil;
+      this._barrelRightGroup.position.z = -0.58 * this._twinRightRecoil * this._twinRightRecoil;
+    } else {
+      this.barrelGroup.position.z = this.spec.id === 'katyusha' ? 0 : -0.55 * this.recoil * this.recoil;
+    }
     if (this._lodProxy && this._lodProxy.visible) {
       this._lodTurret.rotation.y = this.turretYaw;
       this._lodTurret.position.y = baseTurretY + this._turretLift;
@@ -5989,7 +6533,9 @@ export class Tank {
     if (this.recentShotT > 0) this.recentShotT = Math.max(0, this.recentShotT - dt);
     if (this.c4iSpottedT > 0) this.c4iSpottedT = Math.max(0, this.c4iSpottedT - dt);
 
-    const overdrive = this.alive ? getOverdriveMultipliers(this.abilityState, st.ability) : { speedMult: 1, accelMult: 1, active: false };
+    const ov1 = this.alive ? getOverdriveMultipliers(this.abilityState, st.ability) : { speedMult: 1, accelMult: 1, active: false };
+    const ov2 = this.alive ? getOverdriveMultipliers(this.secondaryAbilityState, st.secondaryAbility) : { speedMult: 1, accelMult: 1, active: false };
+    const overdrive = ov1.active ? ov1 : ov2;
     const scootActive = this.alive && this.shootAndScootT > 0 && st.shootAndScoot;
     const scootSpeedMult = scootActive ? st.shootAndScoot!.speedMult : 1;
     const scootTurnMult = scootActive ? st.shootAndScoot!.turnMult : 1;
@@ -6149,7 +6695,12 @@ export class Tank {
     const wantHydroTilt = hydro.active ? clamp(-this.gunElev * 0.45, -hydro.hullTiltRad, hydro.hullTiltRad) : 0;
     this._hydroTiltX += (wantHydroTilt - this._hydroTiltX) * Math.min(1, dt * 6);
 
-    if (this.reloadTimer > 0) this.reloadTimer = Math.max(0, this.reloadTimer - dt);
+    if (this.reloadTimer > 0) {
+      this.reloadTimer = Math.max(0, this.reloadTimer - dt);
+      if (this.reloadTimer === 0 && this.stats.magazine && this.magRounds <= 0) {
+        this.magRounds = this.stats.magazine.capacity;
+      }
+    }
     if (this.alive) {
       stepMgState(this.mgState, st.mg, dt);
       if (this.apsState) stepApsState(this.apsState, dt, this.stats.aps);
@@ -6157,6 +6708,8 @@ export class Tank {
       if (this.secondaryAbilityState) stepAbilityState(this.secondaryAbilityState, dt);
     }
     this.recoil = Math.max(0, this.recoil - dt * 2.2);
+    this._twinLeftRecoil = Math.max(0, this._twinLeftRecoil - dt * 2.5);
+    this._twinRightRecoil = Math.max(0, this._twinRightRecoil - dt * 2.5);
 
     const hw = isMaus ? 1.9 : 1.75;
     const vl = this.speed - this.yawRate * hw;
@@ -7031,7 +7584,11 @@ export class Tank {
     this.mgElev = 0;
     this._mgIndependent = false;
     this.reloadTimer = 0;
-    this._lastReloadDuration = this.stats.reload;
+    this._lastReloadDuration = this.stats.magazine?.reload ?? this.stats.reload;
+    this.magRounds = this.stats.magazine?.capacity ?? 0;
+    this.twinBarrelSide = 0;
+    this._twinLeftRecoil = 0;
+    this._twinRightRecoil = 0;
     this.recoil = 0;
     this.shootAndScootT = 0;
     this.recentShotT = 0;
@@ -7183,22 +7740,138 @@ export class Tank {
     return consumeKstamLaunch(this.abilityState, this.stats.ability);
   }
 
+  applyRecoilImpulse(impulse: number): void {
+    if (!this.alive || impulse <= 0) return;
+    this.speed = clamp(this.speed - impulse * 4.2, -Math.max(this.stats.maxReverse, 12), this.stats.maxSpeed * 1.55);
+    this._springV -= Math.min(1.4, impulse * 0.55);
+  }
+
   fire() {
     if (!this.alive || this.gunDownT > 0 || this.reloadTimer > 0) return null;
     const barrage = getBarrageMultipliers(this.secondaryAbilityState, this.stats.secondaryAbility);
     const c4i = getC4iState(this.secondaryAbilityState, this.stats.secondaryAbility);
     // Autoloader passive guarantees reload is never slowed by crew/loader state
     const reloadDur = this.stats.reload * barrage.reloadMult * c4i.reloadMult;
+    const pos = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+    // Alternating dual 120mm barrels (VT1-2)
+    if (this.stats.twinBarrelOffsetX) {
+      const twinSalvo = consumeVt12TwinSalvo(this.abilityState, this.stats.ability);
+      if (twinSalvo) {
+        this._twinLeftRecoil = 1;
+        this._twinRightRecoil = 1;
+        this.recoil = 1;
+        this._springV -= 0.7;
+        this.applyRecoilImpulse(0.95);
+        this.recentShotT = 4.5;
+        this.reloadTimer = reloadDur * 1.15;
+        this._lastReloadDuration = this.reloadTimer;
+        const posL = new THREE.Vector3();
+        const posR = new THREE.Vector3();
+        if (this._muzzleLeft) {
+          this._muzzleLeft.updateWorldMatrix(true, false);
+          this._muzzleLeft.getWorldPosition(posL);
+        } else {
+          this.muzzleWorld(posL);
+        }
+        if (this._muzzleRight) {
+          this._muzzleRight.updateWorldMatrix(true, false);
+          this._muzzleRight.getWorldPosition(posR);
+        } else {
+          this.muzzleWorld(posR);
+        }
+        this.gunDirection(dir);
+        return {
+          pos: posL,
+          dir,
+          speed: this.stats.muzzleVelocity,
+          caliber: this.stats.caliber,
+          penetrationMm: Math.round(this.stats.penetrationMm * barrage.penMult),
+          maxRange: this.stats.maxRange,
+          type: 'AP',
+          gunDamage: this.stats.gunDamage,
+          isHe: false,
+          splashDamage: 0,
+          splashRadius: 0,
+          twinSecondPos: posR,
+        };
+      }
+      const useLeft = this.twinBarrelSide === 0;
+      this.twinBarrelSide = useLeft ? 1 : 0;
+      if (useLeft) this._twinLeftRecoil = 1;
+      else this._twinRightRecoil = 1;
+      const mz = useLeft ? this._muzzleLeft : this._muzzleRight;
+      if (mz) {
+        mz.updateWorldMatrix(true, false);
+        mz.getWorldPosition(pos);
+      } else {
+        this.muzzleWorld(pos);
+      }
+    } else {
+      this.muzzleWorld(pos);
+    }
     this.recoil = 1;
     this._springV -= 0.35;
     this.recentShotT = 4.5;
     if (this.stats.shootAndScoot) {
       this.shootAndScootT = this.stats.shootAndScoot.duration;
     }
-    const pos = new THREE.Vector3();
-    const dir = new THREE.Vector3();
-    this.muzzleWorld(pos);
     this.gunDirection(dir);
+    // M50 Ontos fan salvo: dump all remaining barrels rapidly
+    if (this.stats.magazine && consumeOntosSalvo(this.abilityState, this.stats.ability)) {
+      const remaining = Math.max(1, this.magRounds > 0 ? this.magRounds : this.stats.magazine.capacity);
+      this.magRounds = 0;
+      const totalReload = this.stats.magazine.reload * barrage.reloadMult;
+      this.reloadTimer = totalReload;
+      this._lastReloadDuration = totalReload;
+      this.applyRecoilImpulse((this.stats.magazine.recoilImpulse ?? 1.2) * Math.min(2.6, 0.7 + remaining * 0.3));
+      return {
+        pos,
+        dir,
+        speed: this.stats.muzzleVelocity,
+        caliber: this.stats.caliber,
+        penetrationMm: this.stats.penetrationMm,
+        maxRange: this.stats.maxRange,
+        type: 'ONTOS_SALVO',
+        gunDamage: this.stats.gunDamage,
+        isHe: false,
+        splashDamage: 0,
+        splashRadius: 0,
+        ontosCount: remaining,
+        ontosInterval: this.stats.ability?.burstInterval ?? 0.09,
+      };
+    }
+    // Magazine / autocannon feed (Wiesel 1A4, M50 Ontos, BMPT Terminator)
+    if (this.stats.magazine) {
+      const mag = this.stats.magazine;
+      if (this.magRounds <= 0) this.magRounds = mag.capacity;
+      this.magRounds = Math.max(0, this.magRounds - 1);
+      if (mag.recoilImpulse) {
+        this.applyRecoilImpulse(mag.recoilImpulse);
+      }
+      if (this.magRounds > 0) {
+        const delay = mag.intraDelay * barrage.reloadMult;
+        this.reloadTimer = delay;
+        this._lastReloadDuration = delay;
+      } else {
+        const fullRel = mag.reload * barrage.reloadMult;
+        this.reloadTimer = fullRel;
+        this._lastReloadDuration = fullRel;
+      }
+      return {
+        pos,
+        dir,
+        speed: this.stats.muzzleVelocity,
+        caliber: this.stats.caliber,
+        penetrationMm: Math.round(this.stats.penetrationMm * barrage.penMult),
+        maxRange: this.stats.maxRange,
+        type: 'AP',
+        gunDamage: this.stats.gunDamage,
+        isHe: false,
+        splashDamage: 0,
+        splashRadius: 0,
+      };
+    }
     const primed = consumePrimedShot(this.abilityState, this.stats.ability, this.stats.muzzleVelocity);
     if (primed.active) {
       if (primed.shellType === 'COALITION_BARRAGE' || primed.shellType === 'ARCHER_MRSI') {

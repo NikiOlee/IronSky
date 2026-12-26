@@ -15,13 +15,15 @@ import {
 import { BARREL_HITBOX_BOUNDS, SKY_EASTER_MSG, isPointInBarrelZone, isShotIntoSky, resolveHit } from './damage';
 import { computeHullGroundPose, stepTurretAngles } from './tank';
 
-test('All 26 catalog vehicles are sorted by Hangar price and balanced tanks match combat power curve', () => {
+test('All 31 catalog vehicles are sorted by Hangar price and balanced tanks match combat power curve', () => {
   const tanks = getAllTanks();
-  assert.equal(tanks.length, 26);
+  assert.equal(tanks.length, 31);
   assert.deepEqual(
     tanks.map((t) => [t.id, t.name]),
     [
       ['t55', 'Т-55'],
+      ['wiesel1a4', 'Wiesel 1A4'],
+      ['m50ontos', 'M50 Ontos'],
       ['m60a3', 'M60A3 Patton'],
       ['t62m', 'Т-62М'],
       ['t72b3', 'Т-72Б3'],
@@ -32,6 +34,7 @@ test('All 26 catalog vehicles are sorted by Hangar price and balanced tanks matc
       ['t90m', 'Т-90М'],
       ['challenger2', 'Challenger 2'],
       ['t14armata', 'Т-14 «Армата»'],
+      ['strv103c', 'Strv 103C'],
       ['marder_ii', 'САУ «Мардер» II'],
       ['merkava4', 'Merkava Mk.4'],
       ['leclerc', 'AMX-56 Leclerc'],
@@ -40,10 +43,12 @@ test('All 26 catalog vehicles are sorted by Hangar price and balanced tanks matc
       ['k2', 'K2 Black Panther'],
       ['m1a2sep', 'M1A2 SEP (Abrams)'],
       ['m109a6_paladin', 'M109A6 «Paladin»'],
+      ['bmpt_terminator', 'БМПТ «Терминатор»'],
       ['gct_auf1', 'GCT AUF1 (AMX-30 AuF1)'],
       ['katyusha', 'БМ-13 «Катюша»'],
       ['type10', 'Type 10'],
       ['koalitsiya_sv', '2С35 «Коалиция-СВ»'],
+      ['vt1_2', 'VT1-2'],
       ['archer', 'САУ «Archer» FH77BW L52'],
       ['m1a2sepv3', 'M1A2 SEPv3 Abrams'],
       ['kf51panther', 'KF51 Panther'],
@@ -630,7 +635,7 @@ test('Sky-shot easter egg detects firing into open sky and ignores ground/obstac
 test('PT-SAU & 6 new SPGs artillery category, sloped casemate armor, vulnerable sides/rear, and ±12° traverse clamp', () => {
   const tankCat = getVehiclesByCategory('tank');
   const artyCat = getVehiclesByCategory('artillery');
-  assert.equal(tankCat.length, 18);
+  assert.equal(tankCat.length, 23);
   assert.equal(tankCat.some((v) => v.category === 'artillery'), false);
   assert.deepEqual(
     artyCat.map((v) => v.id),

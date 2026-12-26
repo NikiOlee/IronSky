@@ -1595,7 +1595,18 @@ export function createUI(h: UIHandlers) {
     | 'c4i_fcs'
     | 'heavy_caliber_130'
     | 'hero120_drone'
-    | 'strike_shield_overcharge';
+    | 'strike_shield_overcharge'
+    | 'magazine_feed'
+    | 'wedge_armor'
+    | 'twin_barrels'
+    | 'wiesel_dash_smoke'
+    | 'ontos_salvo'
+    | 'strv_siege_mode'
+    | 'strv_entrench'
+    | 'bmpt_ataka_atgm'
+    | 'bmpt_suppress_barrage'
+    | 'vt12_twin_salvo'
+    | 'vt12_drive_boost';
 
   const ABILITY_SVGS: Record<AbilityIconId, string> = {
     trophy_aps:
@@ -1656,6 +1667,28 @@ export function createUI(h: UIHandlers) {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="M4 10l8-3 8 3-8 2z"/><path d="M8 14l4 6 4-6"/><circle cx="12" cy="10" r="1.4" fill="currentColor"/></svg>',
     strike_shield_overcharge:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v5c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/><path d="m12 7-3 5h3l-1 5 4-6h-3z"/></svg>',
+    magazine_feed:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="3" height="12" rx="0.6"/><rect x="9" y="6" width="3" height="12" rx="0.6"/><rect x="14" y="6" width="3" height="12" rx="0.6"/><path d="M20 7v10"/></svg>',
+    wedge_armor:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18L13 8 3 17z"/><path d="m5 6 4 4M9 4 5 8"/></svg>',
+    twin_barrels:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h14l2 1-2 1H3z"/><path d="M3 14h14l2 1-2 1H3z"/><path d="M20 8l2-1M20 17l2 1"/></svg>',
+    wiesel_dash_smoke:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 4 14h7l-1 7 9-11h-7z"/><path d="M4 19h5"/></svg>',
+    ontos_salvo:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h14M3 10h16M3 14h16M3 18h14"/><path d="m17 4 4 8-4 8"/></svg>',
+    strv_siege_mode:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 18-4"/><path d="M4 13 18 9.5l1 2.5-14 3.5z"/><path d="M12 4v4M9 6l3 2 3-2"/></svg>',
+    strv_entrench:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.5 3 8.2 7 9.8 4-1.6 7-5.3 7-9.8V6z"/><path d="M4 18h16"/></svg>',
+    bmpt_ataka_atgm:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16 18 6"/><path d="m12 6 6 0 0 6"/><path d="M4 16l2 3 3-1"/></svg>',
+    bmpt_suppress_barrage:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h11M3 12h15M3 16h13"/><path d="m17 7 4 2M19 12h3M17 17l4-2"/></svg>',
+    vt12_twin_salvo:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h14M3 16h14"/><path d="m15 5 5 3-5 3M15 13l5 3-5 3"/></svg>',
+    vt12_drive_boost:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 5-5-5-5M11 17l5-5-5-5M18 17l3-5-3-5"/></svg>',
   };
 
   interface HangarAbilityCard {
@@ -1794,6 +1827,36 @@ export function createUI(h: UIHandlers) {
         title: t('hangarAbHeavyCaliber130Title'),
         badge: t('hangarAbBadgePassive'),
         desc: t('hangarAbHeavyCaliber130Desc'),
+        accent: 'amber',
+      });
+    }
+    if (spec.magazine) {
+      passiveCards.push({
+        icon: 'magazine_feed',
+        title: t('hangarAbMagazineTitle'),
+        badge: t('hangarAbBadgePassive'),
+        desc: t('hangarAbMagazineDesc', {
+          cap: spec.magazine.capacity,
+          rel: spec.magazine.reload.toFixed(1),
+        }),
+        accent: 'amber',
+      });
+    }
+    if (spec.wedgeArmor) {
+      passiveCards.push({
+        icon: 'wedge_armor',
+        title: t('hangarAbWedgeArmorTitle'),
+        badge: t('hangarAbBadgePassive'),
+        desc: t('hangarAbWedgeArmorDesc'),
+        accent: 'cyan',
+      });
+    }
+    if (spec.twinBarrelOffsetX) {
+      passiveCards.push({
+        icon: 'twin_barrels',
+        title: t('hangarAbTwinBarrelTitle'),
+        badge: t('hangarAbBadgePassive'),
+        desc: t('hangarAbTwinBarrelDesc'),
         accent: 'amber',
       });
     }
@@ -1972,6 +2035,78 @@ export function createUI(h: UIHandlers) {
             title: t('hangarAbStrikeShieldOverchargeTitle'),
             badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
             desc: t('hangarAbStrikeShieldOverchargeDesc'),
+            accent: 'emerald',
+          });
+          break;
+        case 'wiesel_dash_smoke':
+          activeCards.push({
+            icon: 'wiesel_dash_smoke',
+            title: t('hangarAbWieselDashTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbWieselDashDesc'),
+            accent: 'cyan',
+          });
+          break;
+        case 'ontos_salvo':
+          activeCards.push({
+            icon: 'ontos_salvo',
+            title: t('hangarAbOntosSalvoTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbOntosSalvoDesc'),
+            accent: 'amber',
+          });
+          break;
+        case 'strv_siege_mode':
+          activeCards.push({
+            icon: 'strv_siege_mode',
+            title: t('hangarAbStrvSiegeTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbStrvSiegeDesc'),
+            accent: 'emerald',
+          });
+          break;
+        case 'strv_entrench':
+          activeCards.push({
+            icon: 'strv_entrench',
+            title: t('hangarAbStrvEntrenchTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbStrvEntrenchDesc'),
+            accent: 'cyan',
+          });
+          break;
+        case 'bmpt_ataka_atgm':
+          activeCards.push({
+            icon: 'bmpt_ataka_atgm',
+            title: t('hangarAbBmptAtakaTitle'),
+            badge: t('hangarAbBadgeKstam', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbBmptAtakaDesc'),
+            accent: 'amber',
+          });
+          break;
+        case 'bmpt_suppress_barrage':
+          activeCards.push({
+            icon: 'bmpt_suppress_barrage',
+            title: t('hangarAbBmptSuppressTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbBmptSuppressDesc'),
+            accent: 'cyan',
+          });
+          break;
+        case 'vt12_twin_salvo':
+          activeCards.push({
+            icon: 'vt12_twin_salvo',
+            title: t('hangarAbVt12SalvoTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbVt12SalvoDesc'),
+            accent: 'amber',
+          });
+          break;
+        case 'vt12_drive_boost':
+          activeCards.push({
+            icon: 'vt12_drive_boost',
+            title: t('hangarAbVt12DriveTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbVt12DriveDesc'),
             accent: 'emerald',
           });
           break;

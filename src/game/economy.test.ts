@@ -46,6 +46,8 @@ test('T-55 is free (0 silver) and owned by default, while paid tanks scale up to
     assert.equal(getSelectedTankId(), id);
   };
 
+  checkBuy('wiesel1a4', 550);
+  checkBuy('m50ontos', 750);
   checkBuy('m60a3', 1500);
   checkBuy('t62m', 2300);
   checkBuy('t72b3', 4500);
@@ -55,12 +57,15 @@ test('T-55 is free (0 silver) and owned by default, while paid tanks scale up to
   checkBuy('t90m', 16800);
   checkBuy('challenger2', 19000);
   checkBuy('t14armata', 27000);
+  checkBuy('strv103c', 38000);
   checkBuy('merkava4', 65600);
   checkBuy('leclerc', 69300);
   checkBuy('leopard2a7v', 76200);
   checkBuy('k2', 105900);
   checkBuy('m1a2sep', 120000);
+  checkBuy('bmpt_terminator', 165000);
   checkBuy('type10', 240000);
+  checkBuy('vt1_2', 315000);
   checkBuy('m1a2sepv3', 390000);
   checkBuy('kf51panther', 450000);
 
@@ -293,8 +298,8 @@ test('computeNextTankGoal picks cheapest unowned tank and computes estimated bat
     (id) => id === 't55',
   );
   assert.ok(goalNoHistory);
-  assert.equal(goalNoHistory.nextTankId, 'm60a3');
-  assert.equal(goalNoHistory.remainingSilver, 1000);
+  assert.equal(goalNoHistory.nextTankId, 'wiesel1a4');
+  assert.equal(goalNoHistory.remainingSilver, 50);
   assert.equal(goalNoHistory.estimatedBattles, null);
 
   const goalWithHistory = computeNextTankGoal(
@@ -303,9 +308,9 @@ test('computeNextTankGoal picks cheapest unowned tank and computes estimated bat
     (id) => id === 't55',
   );
   assert.ok(goalWithHistory);
-  assert.equal(goalWithHistory.nextTankId, 'm60a3');
-  assert.equal(goalWithHistory.remainingSilver, 1000);
-  assert.equal(goalWithHistory.estimatedBattles, 4);
+  assert.equal(goalWithHistory.nextTankId, 'wiesel1a4');
+  assert.equal(goalWithHistory.remainingSilver, 50);
+  assert.equal(goalWithHistory.estimatedBattles, 1);
 
   const goalAffordable = computeNextTankGoal(
     2000,
