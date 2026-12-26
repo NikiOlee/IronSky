@@ -6,6 +6,7 @@ import {
   activateAbility,
   getOverdriveMultipliers,
   isAfghanitActive,
+  isStrikeShieldOverchargeActive,
   isTrophyReflectActive,
   type AbilityActivationResult,
   type TankAbilitySpec,
@@ -143,6 +144,9 @@ export function syncVisualShieldAndOverdriveFromNetState(
   } else if (spec.type === 'trophy_reflect') {
     if (netState.shield === 'trophy_reflect') state.activeRemaining = Math.max(state.activeRemaining, 0.25);
     else if (netState.shield !== undefined) state.activeRemaining = 0;
+  } else if (spec.type === 'strike_shield_overcharge') {
+    if (netState.shield === 'strike_shield') state.activeRemaining = Math.max(state.activeRemaining, 0.25);
+    else if (netState.shield !== undefined) state.activeRemaining = 0;
   } else if (spec.type === 'galix_overdrive' || spec.type === 'katyusha_overdrive') {
     if (netState.overdrive === true) state.activeRemaining = Math.max(state.activeRemaining, 0.25);
     else if (netState.overdrive === false) state.activeRemaining = 0;
@@ -235,6 +239,9 @@ export class RemoteTankRig {
         }
       }
       syncVisualShieldAndOverdriveFromNetState(t.abilityState, t.spec.ability, target);
+      if (t.spec.secondaryAbility?.type === 'strike_shield_overcharge') {
+        syncVisualShieldAndOverdriveFromNetState(t.secondaryAbilityState, t.spec.secondaryAbility, target);
+      }
     }
 
     if (this.authoritative && this.respawnOrigin) {
@@ -331,7 +338,9 @@ export function readTankNetState(
       ? 'afghanit'
       : isTrophyReflectActive(tank.abilityState, tank.spec.ability)
         ? 'trophy_reflect'
-        : null;
+        : isStrikeShieldOverchargeActive(tank.secondaryAbilityState, tank.spec.secondaryAbility)
+          ? 'strike_shield'
+          : null;
   const overdrive = tank.alive ? getOverdriveMultipliers(tank.abilityState, tank.spec.ability).active : false;
   return {
     uid,

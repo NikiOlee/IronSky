@@ -19,7 +19,7 @@ import {
 import { evaluateMatchState, evaluateRoundState, getAllModes, getModeDef, sortScoreboardRows } from './modes';
 import { getSelectedTankId, getTankSpec, setSelectedTankId } from './tanks';
 
-test('T-55 is free (0 silver) and owned by default, while paid tanks scale up to M1A2 SEPv3 Abrams (390000 silver)', () => {
+test('T-55 is free (0 silver) and owned by default, while paid tanks scale up to KF51 Panther (450000 silver)', () => {
   const t55 = getTankSpec('t55');
   assert.equal(t55.priceSilver, 0);
   assert.equal(isTankOwned('t55'), true);
@@ -62,6 +62,7 @@ test('T-55 is free (0 silver) and owned by default, while paid tanks scale up to
   checkBuy('m1a2sep', 120000);
   checkBuy('type10', 240000);
   checkBuy('m1a2sepv3', 390000);
+  checkBuy('kf51panther', 450000);
 
   setSelectedTankId('t55');
   setSilver(0);

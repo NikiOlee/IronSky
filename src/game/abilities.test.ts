@@ -32,10 +32,13 @@ import {
   isKatyushaReconActive,
   isKatyushaReconEnemyInRange,
   isKatyushaTargetInDeadZone,
+  isHero120ReconActive,
+  isStrikeShieldOverchargeActive,
   isVehicleVisibleToObserver,
   solveArtilleryVelocity,
   type TankAbilitySpec,
 } from './abilities.ts';
+import { createApsState, stepApsState, triggerApsIntercept } from './aps.ts';
 import { getTankSpec, getVehiclesByCategory } from './tanks.ts';
 import { pickRandomBotTankId } from './bots.ts';
 import { heightAt } from './world.ts';
@@ -666,6 +669,60 @@ describe('SPG Artillery abilities, HE splash, ambush stealth, solver & bot pool'
     assert.ok(c4i.reloadMult < 1);
     assert.ok(c4i.spotRange >= 900);
     assert.equal(canActivateAbility(ab2, t10.secondaryAbility), false);
+  });
+
+  it('KF51 Panther MBT: 130-mm Rh-130 L/52, autoloader, HERO 120 drone [E], and STRIKE-Shield APS [G]', () => {
+    const kf51 = getTankSpec('kf51panther');
+    const sepv3 = getTankSpec('m1a2sepv3');
+    const t10 = getTankSpec('type10');
+
+    assert.equal(kf51.priceSilver, 450000);
+    assert.equal(kf51.fixedPrice, true);
+    assert.ok(kf51.priceSilver > sepv3.priceSilver);
+    assert.ok(kf51.maxHp >= sepv3.maxHp);
+    assert.equal(kf51.caliber, 0.13);
+    assert.equal(kf51.heavyCaliber130, true);
+    assert.ok(kf51.gunDamage > sepv3.gunDamage);
+    assert.ok(kf51.penetrationMm > sepv3.penetrationMm);
+    assert.ok(kf51.reload > t10.reload);
+    assert.equal(kf51.autoloader, true);
+    assert.equal(kf51.aps?.maxCharges, 3);
+    assert.equal(kf51.aps?.labelKey, 'hudApsStrikeShield');
+
+    // [E] HERO 120 drone activation, recon spotting, and single-charge launch consume
+    const ab1 = createAbilityState();
+    assert.equal(isHero120ReconActive(ab1, kf51.ability), false);
+    const res1 = activateAbility(ab1, kf51.ability);
+    assert.equal(res1.activated, true);
+    assert.equal(res1.type, 'hero120_drone');
+    assert.equal(isHero120ReconActive(ab1, kf51.ability), true);
+    const launch = consumeKstamLaunch(ab1, kf51.ability);
+    assert.equal(launch.launched, true);
+    assert.ok(launch.damage > 0);
+    assert.equal(ab1.primed, false);
+    assert.equal(canActivateAbility(ab1, kf51.ability), false);
+
+    // Multi-charge STRIKE-Shield passive APS intercepts up to 3 threats and recharges
+    const apsCfg = kf51.aps!;
+    const apsState = createApsState(apsCfg);
+    assert.equal(apsState.charges, 3);
+    triggerApsIntercept(apsState, apsCfg, () => 0);
+    assert.equal(apsState.charges, 2);
+    assert.equal(apsState.intercepts, 1);
+    triggerApsIntercept(apsState, apsCfg, () => 0);
+    triggerApsIntercept(apsState, apsCfg, () => 0);
+    assert.equal(apsState.charges, 0);
+    stepApsState(apsState, apsCfg.cooldownMin + 0.1, apsCfg);
+    assert.equal(apsState.charges, 1);
+
+    // [G] STRIKE-Shield overcharge activates dome protection
+    const ab2 = createAbilityState();
+    assert.equal(isStrikeShieldOverchargeActive(ab2, kf51.secondaryAbility), false);
+    const res2 = activateAbility(ab2, kf51.secondaryAbility);
+    assert.equal(res2.activated, true);
+    assert.equal(res2.type, 'strike_shield_overcharge');
+    assert.equal(isStrikeShieldOverchargeActive(ab2, kf51.secondaryAbility), true);
+    assert.equal(canActivateAbility(ab2, kf51.secondaryAbility), false);
   });
 });
 

@@ -152,6 +152,7 @@ test('Tank model names remain canonical while roles, countries, and descriptions
     '2С35 «Коалиция-СВ»',
     'САУ «Archer» FH77BW L52',
     'M1A2 SEPv3 Abrams',
+    'KF51 Panther',
     'Маус',
   ];
   const allTanks = [...getAllTanks(), MAUS_SPEC];

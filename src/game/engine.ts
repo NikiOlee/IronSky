@@ -8083,7 +8083,13 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   function netShowAbility(uid: string, ability: NetAbilityType) {
     const rig = remoteRigs.get(uid);
     if (!rig || !rig.tank.alive) return;
-    const res = applyRemoteAbilityActivation(rig.tank.abilityState, rig.tank.spec.ability, ability, netIsHost);
+    const isSecondary = ability === 'strike_shield_overcharge';
+    const res = applyRemoteAbilityActivation(
+      isSecondary ? rig.tank.secondaryAbilityState : rig.tank.abilityState,
+      isSecondary ? rig.tank.spec.secondaryAbility : rig.tank.spec.ability,
+      ability,
+      netIsHost,
+    );
     if (!res.activated) return;
     if (res.spawnSmoke) {
       rig.tank.triggerGalixPodAnim();
@@ -8093,7 +8099,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       audio.play('katyushaBoost', rig.tank.root.position, 0.9, false);
     } else if (res.type === 'afghanit_shield') {
       audio.play('afghanit', rig.tank.root.position, 0.85, false);
-    } else if (res.type === 'trophy_reflect') {
+    } else if (res.type === 'trophy_reflect' || res.type === 'strike_shield_overcharge') {
       audio.play('trophyReflect', rig.tank.root.position, 0.85, false);
     }
   }

@@ -125,7 +125,12 @@ export interface PresenceDoc {
 /* Netcode payloads                                                    */
 /* ------------------------------------------------------------------ */
 
-export type NetAbilityType = 'galix_overdrive' | 'afghanit_shield' | 'trophy_reflect' | 'katyusha_overdrive';
+export type NetAbilityType =
+  | 'galix_overdrive'
+  | 'afghanit_shield'
+  | 'trophy_reflect'
+  | 'katyusha_overdrive'
+  | 'strike_shield_overcharge';
 
 export interface TankNetState {
   uid: string;
@@ -145,7 +150,7 @@ export interface TankNetState {
   /** Set by a client once after it respawned so the host can restore HP. */
   respawn?: boolean;
   /** Active protective shield replicated from host authoritative state. */
-  shield?: 'afghanit' | 'trophy_reflect' | null;
+  shield?: 'afghanit' | 'trophy_reflect' | 'strike_shield' | null;
   /** Active GALIX overdrive state replicated from host authoritative state. */
   overdrive?: boolean;
   /** Remaining track immobilization timer (seconds) from host authoritative state. */
