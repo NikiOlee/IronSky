@@ -13,6 +13,15 @@ import {
 } from './world';
 import type { TreeInstanceState } from './envCollision';
 import { resolveBuildingLod, resolveTreeLod, sectorIndexFor, type VisibilityController } from './visibility';
+import {
+  buildBench,
+  buildCrateCluster,
+  buildPedestrian,
+  buildRubblePile,
+  buildSandbagWall,
+  buildWreckedTankHulk,
+  createMapPropPalette,
+} from './mapProps';
 
 const SIZE = 1000;
 const LIMIT = 480;
@@ -1011,6 +1020,110 @@ export function createCityWorld(scene: THREE.Scene): GameWorld {
       localIdxOfTree,
       sectorMeshes,
     });
+  }
+
+  // Battlefield Storytelling Props: Wrecked Tanks, Sandbag Fortifications, Rubble, Crates, Benches & Sidewalk Pedestrians
+  {
+    const pal = createMapPropPalette();
+    const isSpotClearOfObstacles = (x: number, z: number, pad = 3.2): boolean => {
+      for (const o of obstacles) {
+        if (x > o.min.x - pad && x < o.max.x + pad && z > o.min.z - pad && z < o.max.z + pad) return false;
+      }
+      return true;
+    };
+
+    // Destroyed tank hulks near contested approaches (flanking avenues, never blocking spawns or center lanes)
+    const wreckSpots: Array<[number, number, number]> = [
+      [-26, -118, 0.45],
+      [28, 124, -2.5],
+      [-148, -24, 1.3],
+      [156, 36, -1.85],
+      [-92, 232, 0.85],
+      [98, -238, -2.2],
+      [-245, -165, 0.3],
+      [238, 178, 2.7],
+    ];
+    wreckSpots.forEach(([wx, wz, wyaw], idx) => {
+      if (!isSpotClearOfObstacles(wx, wz, 4.2)) return;
+      const wy = heightAt(wx, wz);
+      const wreck = buildWreckedTankHulk(idx * 19 + 3, pal);
+      wreck.position.set(wx, wy, wz);
+      wreck.rotation.y = wyaw;
+      root.add(wreck);
+      obstacles.push({
+        min: new THREE.Vector3(wx - 2.1, wy, wz - 2.6),
+        max: new THREE.Vector3(wx + 2.1, wy + 2.1, wz + 2.6),
+        kind: 'structure',
+      });
+    });
+
+    // Sandbag barricades & supply crates guarding park approaches and side streets
+    const coverSpots: Array<[number, number, number]> = [
+      [-18, -74, 0],
+      [18, 74, Math.PI],
+      [-74, -18, Math.PI / 2],
+      [74, 18, -Math.PI / 2],
+      [-185, 16, 0.25],
+      [185, -16, -0.25],
+      [-36, -268, 0.15],
+      [36, 268, -0.15],
+    ];
+    coverSpots.forEach(([cx, cz, cyaw], idx) => {
+      if (!isSpotClearOfObstacles(cx, cz, 2.2)) return;
+      const cy = heightAt(cx, cz);
+      const wall = buildSandbagWall(idx % 2 === 0 ? 4.4 : 3.6, pal);
+      wall.position.set(cx, cy, cz);
+      wall.rotation.y = cyaw;
+      root.add(wall);
+      const crates = buildCrateCluster(idx * 7 + 5, pal);
+      crates.position.set(cx + Math.cos(cyaw) * 2.8, cy, cz - Math.sin(cyaw) * 2.8);
+      root.add(crates);
+    });
+
+    // Rubble mounds near intersections and industrial west district
+    for (let i = 0; i < 22; i++) {
+      const rx = (rand() - 0.5) * 760;
+      const rz = (rand() - 0.5) * 720;
+      if (Math.hypot(rx, rz) < 42 || Math.abs(rx) < 16) continue;
+      if (!isSpotClearOfObstacles(rx, rz, 2.0)) continue;
+      const pile = buildRubblePile(i * 13 + 2, pal);
+      pile.position.set(rx, heightAt(rx, rz), rz);
+      root.add(pile);
+    }
+
+    // Park benches encircling the Central Park fountain walkway
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const bx = Math.cos(ang) * 18.5;
+      const bz = Math.sin(ang) * 18.5;
+      const bench = buildBench(pal);
+      bench.position.set(bx, heightAt(bx, bz), bz);
+      bench.rotation.y = -ang + Math.PI / 2;
+      root.add(bench);
+    }
+
+    // Decorative civilian pedestrian silhouettes safely placed in Central Park plaza & outer sidewalks
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2;
+      const pr = i % 2 === 0 ? 22.5 + (rand() - 0.5) * 3 : 32 + rand() * 8;
+      const px = Math.cos(ang) * pr;
+      const pz = Math.sin(ang) * pr;
+      if (!isSpotClearOfObstacles(px, pz, 1.5)) continue;
+      const ped = buildPedestrian(i * 11 + 1, pal);
+      ped.position.set(px, heightAt(px, pz), pz);
+      ped.rotation.y = ang + Math.PI * 0.5 + (rand() - 0.5) * 1.4;
+      root.add(ped);
+    }
+    for (let i = 0; i < 16; i++) {
+      const sx = i % 2 === 0 ? -(EXPWY_HALF + 3.2) : EXPWY_HALF + 3.2;
+      const sz = -290 + i * 38;
+      if (Math.abs(sz) < 62 || Math.abs(Math.abs(sz) - RING_R) < 18) continue;
+      if (!isSpotClearOfObstacles(sx, sz, 1.4)) continue;
+      const ped = buildPedestrian(i * 17 + 40, pal);
+      ped.position.set(sx, heightAt(sx, sz), sz);
+      ped.rotation.y = i % 2 === 0 ? 0 : Math.PI;
+      root.add(ped);
+    }
   }
 
   let time = 0;

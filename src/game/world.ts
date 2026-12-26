@@ -12,6 +12,15 @@ import {
   sectorIndexFor,
   type VisibilityController,
 } from './visibility';
+import {
+  buildBench,
+  buildCrateCluster,
+  buildPedestrian,
+  buildRubblePile,
+  buildSandbagWall,
+  buildWreckedTankHulk,
+  createMapPropPalette,
+} from './mapProps';
 
 export const WORLD_SIZE = 1000;
 export const WORLD_LIMIT = 480;
@@ -888,6 +897,76 @@ export function createWorld(scene: THREE.Scene): GameWorld {
       }
     }
     placed++;
+  }
+
+  // Battlefield Storytelling Props for Hills: wrecked tanks, sandbag emplacements, supply crates, rubble & village figures
+  {
+    const pal = createMapPropPalette();
+    const isClear = (x: number, z: number, pad = 4): boolean => {
+      if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 60 || Math.hypot(x - SPAWN_B.x, z - SPAWN_B.z) < 60) return false;
+      for (const o of obstacles) {
+        if (x > o.min.x - pad && x < o.max.x + pad && z > o.min.z - pad && z < o.max.z + pad) return false;
+      }
+      return true;
+    };
+
+    const hillsWrecks: Array<[number, number, number]> = [
+      [-68, -95, 0.6],
+      [76, 108, -2.5],
+      [142, -18, 1.35],
+      [-155, 32, -1.1],
+      [-18, 22, 0.2],
+      [115, -162, 2.2],
+    ];
+    hillsWrecks.forEach(([wx, wz, yaw], i) => {
+      if (!isClear(wx, wz, 5)) return;
+      const wy = heightAt(wx, wz);
+      const wreck = buildWreckedTankHulk(i * 29 + 7, pal);
+      wreck.position.set(wx, wy, wz);
+      wreck.rotation.y = yaw;
+      root.add(wreck);
+      obstacles.push({
+        min: new THREE.Vector3(wx - 2.1, wy, wz - 2.6),
+        max: new THREE.Vector3(wx + 2.1, wy + 2.1, wz + 2.6),
+        kind: 'structure',
+      });
+    });
+
+    // Sandbags, supply crates & rubble along the central village crossroads and ridge approaches
+    for (let i = 0; i < 10; i++) {
+      const x = TOWN.x + (i % 2 === 0 ? -1 : 1) * (12 + (i % 3) * 14);
+      const z = TOWN.z + (i - 4.5) * 26;
+      if (!isClear(x, z, 2.4)) continue;
+      const y = heightAt(x, z);
+      const wall = buildSandbagWall(3.8, pal);
+      wall.position.set(x, y, z);
+      wall.rotation.y = i % 2 === 0 ? 0.15 : -0.15;
+      root.add(wall);
+      const crates = buildCrateCluster(i * 11 + 3, pal);
+      crates.position.set(x + 2.5, y, z - 1.2);
+      root.add(crates);
+      if (i % 2 === 0) {
+        const pile = buildRubblePile(i * 17 + 1, pal);
+        pile.position.set(x - 3.2, y, z + 2.1);
+        root.add(pile);
+      }
+    }
+
+    // Village benches & a few decorative civilian figures tucked beside outer houses
+    for (let i = 0; i < 8; i++) {
+      const vx = TOWN.x + (i % 2 === 0 ? 38 : -38);
+      const vz = TOWN.z - 80 + i * 24;
+      if (!isClear(vx, vz, 1.8)) continue;
+      const vy = heightAt(vx, vz);
+      const bench = buildBench(pal);
+      bench.position.set(vx, vy, vz);
+      bench.rotation.y = i % 2 === 0 ? -Math.PI / 2 : Math.PI / 2;
+      root.add(bench);
+      const villager = buildPedestrian(i * 21 + 9, pal);
+      villager.position.set(vx + (i % 2 === 0 ? -1.4 : 1.4), vy, vz + 1.2);
+      villager.rotation.y = i % 2 === 0 ? Math.PI : 0;
+      root.add(villager);
+    }
   }
 
   const rangeBoardItems: Array<{ board: THREE.Mesh; posts: THREE.Mesh[]; box: THREE.Box3 }> = [];

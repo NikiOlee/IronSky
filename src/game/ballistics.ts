@@ -1236,6 +1236,112 @@ export class BallisticsSystem {
     this.shockwaves.push({ mesh, age: 0, maxAge: 0.55 });
   }
 
+  /** Rich multi-layer explosion VFX for tank destruction (flash, fireball, shockwave, smoke plume, embers). */
+  private _spawnTankKillExplosion(pt: THREE.Vector3, basePos: THREE.Vector3, isFuel: boolean): void {
+    const fx = this.fx;
+    const big = isFuel ? 1.55 : 1.18;
+    // Blinding white-yellow core flash
+    fx.emit({
+      additive: true,
+      x: basePos.x,
+      y: basePos.y + 1.5,
+      z: basePos.z,
+      life: 0.24,
+      s0: 8 * big,
+      s1: 24 * big,
+      r: 1,
+      g: 0.94,
+      b: 0.72,
+      a: 1,
+    });
+    // Rising orange/crimson fireball plumes
+    for (let i = 0; i < (isFuel ? 20 : 14); i++) {
+      fx.emit({
+        additive: true,
+        x: pt.x + rnd(-1.4, 1.4),
+        y: basePos.y + rnd(0.8, 2.2),
+        z: pt.z + rnd(-1.4, 1.4),
+        vx: rnd(-6, 6) * big,
+        vy: rnd(4, 15) * big,
+        vz: rnd(-6, 6) * big,
+        life: rnd(0.45, 1.05) * big,
+        s0: rnd(3.2, 5.8) * big,
+        s1: rnd(9.5, 15.5) * big,
+        r: 1,
+        g: rnd(0.28, 0.62),
+        b: rnd(0.05, 0.16),
+        a: 0.95,
+        drag: 1.5,
+        grav: 2.2,
+      });
+    }
+    // Flying glowing shrapnel embers with gravity arcs
+    for (let i = 0; i < (isFuel ? 42 : 28); i++) {
+      fx.emit({
+        additive: true,
+        x: basePos.x + rnd(-0.8, 0.8),
+        y: basePos.y + 1.5,
+        z: basePos.z + rnd(-0.8, 0.8),
+        vx: rnd(-24, 24) * big,
+        vy: rnd(7, 29) * big,
+        vz: rnd(-24, 24) * big,
+        life: rnd(0.75, 1.75),
+        s0: rnd(1.8, 3.6),
+        s1: 0.5,
+        r: 1,
+        g: rnd(0.38, 0.78),
+        b: rnd(0.08, 0.25),
+        a: 1,
+        drag: 0.85,
+        grav: -13,
+      });
+    }
+    // Ground blast dust ring + rising dark smoke mushroom
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + rnd(-0.18, 0.18);
+      const spd = rnd(7, 15) * big;
+      fx.emit({
+        x: basePos.x,
+        y: basePos.y + 0.6,
+        z: basePos.z,
+        vx: Math.cos(ang) * spd,
+        vy: rnd(0.6, 2.8),
+        vz: Math.sin(ang) * spd,
+        life: rnd(1.4, 2.6),
+        s0: 2.4 * big,
+        s1: 7.5 * big,
+        r: 0.34,
+        g: 0.28,
+        b: 0.22,
+        a: 0.62,
+        drag: 1.8,
+        grav: 0.4,
+      });
+    }
+    for (let i = 0; i < (isFuel ? 22 : 16); i++) {
+      fx.emit({
+        x: basePos.x + rnd(-1.6, 1.6),
+        y: basePos.y + rnd(1.4, 2.8),
+        z: basePos.z + rnd(-1.6, 1.6),
+        vx: rnd(-4.5, 4.5),
+        vy: rnd(4.5, 14) * big,
+        vz: rnd(-4.5, 4.5),
+        life: rnd(2.6, 4.8),
+        s0: 3.0 * big,
+        s1: 11.5 * big,
+        r: rnd(0.09, 0.16),
+        g: rnd(0.08, 0.13),
+        b: rnd(0.07, 0.11),
+        a: 0.88,
+        drag: 0.65,
+        grav: 1.25,
+      });
+    }
+    this._spawnShockwave(basePos);
+    this.light.position.set(basePos.x, basePos.y + 3.2, basePos.z);
+    this.lightT = Math.max(this.lightT, 2.2 * big);
+  }
+
   private _targetHit(p: Projectile, a: THREE.Vector3, b: THREE.Vector3) {
     const dir = this._v2;
     dir.subVectors(b, a);
@@ -1453,21 +1559,8 @@ export class BallisticsSystem {
       if (t.hp <= 0 && t.alive) {
         destroyed = true;
         t.destroy(false);
-        fx.emit({
-          additive: true,
-          x: pt.x,
-          y: pt.y + 1,
-          z: pt.z,
-          life: 0.55,
-          s0: 6,
-          s1: 19,
-          r: 1,
-          g: 0.6,
-          b: 0.2,
-          a: 1,
-        });
+        this._spawnTankKillExplosion(pt, t.root.position, false);
         audio.play('bigexplosion', pt);
-        this.lightT = 1.4;
       }
     } else {
       if (r.damage > 0 && isStrvEntrenchActive(t.secondaryAbilityState, t.spec.secondaryAbility)) {
@@ -1494,21 +1587,8 @@ export class BallisticsSystem {
           if (t.hp <= 0 && t.alive) {
             destroyed = true;
             t.destroy(false);
-            fx.emit({
-              additive: true,
-              x: pt.x,
-              y: pt.y + 1,
-              z: pt.z,
-              life: 0.55,
-              s0: 6,
-              s1: 19,
-              r: 1,
-              g: 0.6,
-              b: 0.2,
-              a: 1,
-            });
+            this._spawnTankKillExplosion(pt, t.root.position, false);
             audio.play('bigexplosion', pt);
-            this.lightT = 1.4;
           }
           break;
         case 'barrel':
@@ -1520,21 +1600,8 @@ export class BallisticsSystem {
           if (t.hp <= 0 && t.alive) {
             destroyed = true;
             t.destroy(false);
-            fx.emit({
-              additive: true,
-              x: pt.x,
-              y: pt.y + 1,
-              z: pt.z,
-              life: 0.55,
-              s0: 6,
-              s1: 19,
-              r: 1,
-              g: 0.6,
-              b: 0.2,
-              a: 1,
-            });
+            this._spawnTankKillExplosion(pt, t.root.position, false);
             audio.play('bigexplosion', pt);
-            this.lightT = 1.4;
           }
           break;
         default: {
@@ -1553,65 +1620,10 @@ export class BallisticsSystem {
           if (t.hp <= 0 && t.alive) {
             destroyed = true;
             t.destroy(isFuel || r.result === 'crit');
-            const big = isFuel ? 2.4 : 1;
-            fx.emit({
-              additive: true,
-              x: pt.x,
-              y: pt.y + 1,
-              z: pt.z,
-              life: 0.55 * big,
-              s0: 6 * big,
-              s1: 19 * big,
-              r: 1,
-              g: isFuel ? 0.48 : 0.6,
-              b: isFuel ? 0.1 : 0.2,
-              a: 1,
-            });
-            if (isFuel) {
-              this._spawnShockwave(t.root.position);
-              for (let i = 0; i < 36; i++) {
-                fx.emit({
-                  additive: true,
-                  x: pt.x,
-                  y: pt.y + 1.4,
-                  z: pt.z,
-                  vx: rnd(-22, 22),
-                  vy: rnd(6, 28),
-                  vz: rnd(-22, 22),
-                  life: rnd(0.7, 1.6),
-                  s0: 3.8,
-                  s1: 1.0,
-                  r: 1,
-                  g: rnd(0.32, 0.62),
-                  b: 0.08,
-                  a: 1,
-                  drag: 0.9,
-                  grav: -12,
-                });
-              }
-              for (let i = 0; i < 18; i++) {
-                fx.emit({
-                  x: pt.x + rnd(-1.5, 1.5),
-                  y: pt.y + 1.8,
-                  z: pt.z + rnd(-1.5, 1.5),
-                  vx: rnd(-5, 5),
-                  vy: rnd(5, 14),
-                  vz: rnd(-5, 5),
-                  life: rnd(2.4, 4.2),
-                  s0: 2.8,
-                  s1: 9.5,
-                  r: 0.14,
-                  g: 0.11,
-                  b: 0.09,
-                  a: 0.85,
-                  drag: 0.7,
-                  grav: 1.1,
-                });
-              }
-            } else {
+            this._spawnTankKillExplosion(pt, t.root.position, isFuel);
+            if (!isFuel) {
               audio.play('bigexplosion', pt);
             }
-            this.lightT = 1.6 * big;
           }
         }
       }

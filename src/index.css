@@ -47,40 +47,263 @@ html, body {
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.38) 100%);
 }
 
+#concussionOverlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  background: radial-gradient(ellipse at center, rgba(255, 224, 178, 0.08) 18%, rgba(224, 142, 38, 0.34) 72%, rgba(20, 12, 8, 0.68) 100%);
+  box-shadow: inset 0 0 0 2px rgba(224, 142, 38, 0.45);
+  transition: opacity 0.14s linear;
+}
+
 #crosshair {
   position: fixed;
   left: 50%;
   top: 50%;
-  width: 26px;
-  height: 26px;
-  margin: -13px 0 0 -13px;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+#crosshair .ch-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #e08e26;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 0 4px rgba(224, 142, 38, 0.65);
+}
+
+#crosshair .ch-tick {
+  position: absolute;
+  background: rgba(242, 240, 232, 0.92);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.95);
+}
+
+#crosshair .ch-t { left: 23px; top: 4px; width: 2px; height: 11px; }
+#crosshair .ch-b { left: 23px; bottom: 4px; width: 2px; height: 11px; }
+#crosshair .ch-l { top: 23px; left: 2px; width: 13px; height: 2px; }
+#crosshair .ch-r { top: 23px; right: 2px; width: 13px; height: 2px; }
+
+#crosshair .ch-wing {
+  position: absolute;
+  top: 20px;
+  width: 2px;
+  height: 8px;
+  background: rgba(224, 142, 38, 0.78);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+}
+
+#crosshair .ch-wl { left: 1px; }
+#crosshair .ch-wr { right: 1px; }
+
+#reloadRing {
+  --p: 100;
+  left: calc(50% + 36px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px 4px 5px;
+  background: rgba(24, 26, 29, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.52);
+  z-index: 6;
+  pointer-events: none;
+  text-shadow: none;
+}
+
+#reloadRing .rr-svg {
+  width: 30px;
+  height: 30px;
+  transform: rotate(-90deg);
+  flex: 0 0 auto;
+}
+
+#reloadRing .rr-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 3.5;
+}
+
+#reloadRing .rr-arc {
+  fill: none;
+  stroke: #8fe36a;
+  stroke-width: 3.5;
+  stroke-linecap: butt;
+  stroke-dasharray: 87.96;
+  stroke-dashoffset: calc(87.96 * (1 - var(--p) / 100));
+  transition: stroke 0.12s ease;
+}
+
+#reloadRing.loading {
+  border-color: rgba(224, 142, 38, 0.55);
+}
+
+#reloadRing.loading .rr-arc {
+  stroke: #e08e26;
+}
+
+#reloadRing.broken,
+#reloadRing.concussed {
+  border-color: rgba(224, 69, 56, 0.82);
+  background: rgba(42, 16, 14, 0.88);
+}
+
+#reloadRing.broken .rr-arc,
+#reloadRing.concussed .rr-arc {
+  stroke: #e04538;
+  stroke-dashoffset: 0;
+}
+
+#reloadRing .rr-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+  min-width: 44px;
+}
+
+#reloadTxt {
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 0.4px;
+  color: #8fe36a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#reloadRing.loading #reloadTxt {
+  color: #e08e26;
+}
+
+#reloadRing.broken #reloadTxt,
+#reloadRing.concussed #reloadTxt {
+  color: #ff6b5f;
+}
+
+#reloadStateLbl {
+  margin-top: 2px;
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: rgba(232, 230, 216, 0.65);
+  white-space: nowrap;
+}
+
+#tankStatusDiagram {
+  left: 14px;
+  top: 14px;
+  width: 118px;
+  padding: 6px 8px 7px;
+  background: rgba(24, 26, 29, 0.84);
+  border: 1px solid #353b44;
+  border-radius: 3px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+  z-index: 5;
+  text-shadow: none;
   pointer-events: none;
 }
 
-#crosshair::before, #crosshair::after {
-  content: "";
-  position: absolute;
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 0 2px #000;
+#tankStatusDiagram.concussed {
+  border-color: #e04538;
+  box-shadow: 0 0 12px rgba(224, 69, 56, 0.45);
 }
 
-#crosshair::before {
-  left: 12px;
-  top: 0;
-  width: 2px;
-  height: 26px;
-  -webkit-mask: linear-gradient(#000 0 9px, transparent 9px 17px, #000 17px);
-  mask: linear-gradient(#000 0 9px, transparent 9px 17px, #000 17px);
+.tsd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 4px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #2e333b;
+  font-size: 8.5px;
+  font-weight: bold;
+  letter-spacing: 1.1px;
+  color: #cfcbb0;
 }
 
-#crosshair::after {
-  top: 12px;
-  left: 0;
-  height: 2px;
-  width: 26px;
-  -webkit-mask: linear-gradient(90deg, #000 0 9px, transparent 9px 17px, #000 17px);
-  mask: linear-gradient(90deg, #000 0 9px, transparent 9px 17px, #000 17px);
+.tsd-conc-badge {
+  padding: 1px 4px;
+  border-radius: 2px;
+  font-size: 8px;
+  font-weight: bold;
+  letter-spacing: 0.4px;
+  color: #fff;
+  background: #c9372c;
 }
+
+.tsd-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.tsd-svg {
+  width: 96px;
+  height: 112px;
+  display: block;
+}
+
+.tsd-zone {
+  fill: #2d333b;
+  stroke: #56606d;
+  stroke-width: 1.4;
+  transition: fill 0.16s ease, stroke 0.16s ease;
+}
+
+.tsd-zone.tsd-engine {
+  fill: #242930;
+  stroke: #49525e;
+  stroke-width: 1;
+}
+
+.tsd-zone.lvl-1 {
+  fill: #b8731b;
+  stroke: #f0a83e;
+}
+
+.tsd-zone.lvl-2 {
+  fill: #b82c22;
+  stroke: #ff6254;
+}
+
+.tsd-legend {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 7px;
+  letter-spacing: 0.5px;
+  color: rgba(232, 230, 216, 0.72);
+}
+
+.tsd-l-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.tsd-sw {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  display: inline-block;
+}
+
+.tsd-sw.ok { background: #3b434e; border: 1px solid #636d7a; }
+.tsd-sw.dmg { background: #b8731b; border: 1px solid #f0a83e; }
+.tsd-sw.crit { background: #b82c22; border: 1px solid #ff6254; }
 
 #gunMark {
   position: fixed;
@@ -209,6 +432,9 @@ body.thermal-active #thermalOverlay {
 
 body.menu .hud,
 body.menu #crosshair,
+body.menu #reloadRing,
+body.menu #tankStatusDiagram,
+body.menu #concussionOverlay,
 body.menu #gunMark,
 body.menu #mgMark,
 body.menu #kstamReticle,
@@ -226,6 +452,9 @@ body.menu #spectatorBar,
 body.menu #tutTargetArrow,
 body.cutscene-active .hud,
 body.cutscene-active #crosshair,
+body.cutscene-active #reloadRing,
+body.cutscene-active #tankStatusDiagram,
+body.cutscene-active #concussionOverlay,
 body.cutscene-active #gunMark,
 body.cutscene-active #mgMark,
 body.cutscene-active #kstamReticle,
@@ -369,37 +598,7 @@ body.cutscene-active #tutTargetArrow {
   color: #b9b59a;
 }
 
-#reloadRing {
-  --p: 100;
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  background: conic-gradient(#8fe36a calc(var(--p) * 1%), #3a3a34 0);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#reloadRing.loading {
-  background: conic-gradient(#ffb43c calc(var(--p) * 1%), #3a3a34 0);
-}
-
-#reloadRing.broken {
-  background: #7a1c14;
-}
-
-#reloadRing span {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: #15160f;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  color: #fff;
-  text-shadow: none;
-}
+/* Reload ring now sits beside #crosshair (see #reloadRing rules above). */
 
 #rangeBox {
   right: 18px;
@@ -3027,14 +3226,30 @@ body.play[data-control="touch"] #status .lbl {
 }
 
 body.play[data-control="touch"] #reloadRing {
-  width: 44px;
-  height: 44px;
+  left: calc(50% + 26px);
+  padding: 3px 6px 3px 4px;
+  gap: 5px;
 }
 
-body.play[data-control="touch"] #reloadRing span {
-  width: 34px;
-  height: 34px;
-  font-size: 10px;
+body.play[data-control="touch"] #reloadRing .rr-svg {
+  width: 24px;
+  height: 24px;
+}
+
+body.play[data-control="touch"] #tankStatusDiagram {
+  left: max(10px, env(safe-area-inset-left));
+  top: calc(max(10px, env(safe-area-inset-top)) + 148px);
+  width: 96px;
+  padding: 4px 5px 5px;
+}
+
+body.play[data-control="touch"] #tankStatusDiagram .tsd-svg {
+  width: 76px;
+  height: 90px;
+}
+
+body.play[data-control="touch"] #tankStatusDiagram .tsd-legend {
+  display: none;
 }
 
 body.play[data-control="touch"] #hitcam {
@@ -4310,15 +4525,9 @@ body.play[data-control="touch"] #weakspotHud {
     font-size: 16px;
   }
 
-  body.play[data-control="touch"] #reloadRing {
-    width: 40px;
-    height: 40px;
-  }
-
-  body.play[data-control="touch"] #reloadRing span {
-    width: 30px;
-    height: 30px;
-    font-size: 9.5px;
+  body.play[data-control="touch"] #reloadRing .rr-svg {
+    width: 22px;
+    height: 22px;
   }
 
   body.play[data-control="touch"] .touch-actions {
@@ -7927,7 +8136,10 @@ body.play.tutorial-active[data-control="touch"] #modeScore {
   z-index: 12 !important;
 }
 
-#reloadRing.tut-highlight,
+#reloadRing.tut-highlight {
+  border-radius: 3px;
+}
+
 #touchJoyBase.tut-highlight,
 #tBtnMg.tut-highlight,
 #tBtnFire.tut-highlight {
@@ -9131,16 +9343,8 @@ body.play.tutorial-active[data-control="touch"] #modeScore {
     letter-spacing: 1px;
   }
 
-  body.play[data-control="pc"] #reloadRing {
-    width: 46px;
-    height: 46px;
-    margin: 0 auto;
-  }
-
-  body.play[data-control="pc"] #reloadRing span {
-    width: 36px;
-    height: 36px;
-    font-size: 10px;
+  body.play.tutorial-active[data-control="pc"] #tankStatusDiagram {
+    top: 96px;
   }
 
   /* ---- right-top block: range finder / zoom + feed ---- */

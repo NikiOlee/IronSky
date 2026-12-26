@@ -27,7 +27,55 @@ export default function App() {
       <div id="app" ref={appRef} />
       <canvas id="scope" />
       <div id="vignette" />
-      <div id="crosshair" />
+      <div id="concussionOverlay" aria-hidden="true" />
+      <div id="crosshair">
+        <span className="ch-dot" />
+        <span className="ch-tick ch-t" />
+        <span className="ch-tick ch-b" />
+        <span className="ch-tick ch-l" />
+        <span className="ch-tick ch-r" />
+        <span className="ch-wing ch-wl" />
+        <span className="ch-wing ch-wr" />
+      </div>
+      <div id="reloadRing" className="hud">
+        <svg className="rr-svg" viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+          <circle className="rr-track" cx="18" cy="18" r="14" />
+          <circle id="reloadArc" className="rr-arc" cx="18" cy="18" r="14" />
+        </svg>
+        <div className="rr-meta">
+          <span id="reloadTxt">ГОТОВ</span>
+          <span id="reloadStateLbl">ОРУДИЕ</span>
+        </div>
+      </div>
+      <div id="tankStatusDiagram" className="hud" aria-label="Tank status">
+        <div className="tsd-head">
+          <span id="tsdTitleLbl">СОСТОЯНИЕ</span>
+          <span id="tsdConcussionBadge" className="tsd-conc-badge hidden" />
+        </div>
+        <div className="tsd-body">
+          <svg className="tsd-svg" viewBox="0 0 112 136" width="96" height="116" aria-hidden="true">
+            {/* Tracks */}
+            <rect id="tsdTrackRight" className="tsd-zone" x="8" y="28" width="17" height="86" rx="2" />
+            <rect id="tsdTrackLeft" className="tsd-zone" x="87" y="28" width="17" height="86" rx="2" />
+            {/* Hull armor zones */}
+            <polygon id="tsdHullFront" className="tsd-zone" points="29,26 83,26 80,48 32,48" />
+            <rect id="tsdHullRight" className="tsd-zone" x="27" y="49" width="14" height="44" rx="1" />
+            <rect id="tsdHullLeft" className="tsd-zone" x="71" y="49" width="14" height="44" rx="1" />
+            <rect id="tsdHullRear" className="tsd-zone" x="29" y="94" width="54" height="20" rx="1.5" />
+            {/* Engine / Fuel deck */}
+            <rect id="tsdEngine" className="tsd-zone tsd-engine" x="39" y="96" width="34" height="14" rx="1" />
+            {/* Turret */}
+            <path id="tsdTurret" className="tsd-zone" d="M40 50 L72 50 L75 74 L67 86 L45 86 L37 74 Z" />
+            {/* Barrel */}
+            <rect id="tsdBarrel" className="tsd-zone" x="52.5" y="4" width="7" height="48" rx="1" />
+          </svg>
+          <div className="tsd-legend">
+            <span className="tsd-l-item"><i className="tsd-sw ok" /><span id="tsdOkLbl">НОРМА</span></span>
+            <span className="tsd-l-item"><i className="tsd-sw dmg" /><span id="tsdDmgLbl">УРОН</span></span>
+            <span className="tsd-l-item"><i className="tsd-sw crit" /><span id="tsdCritLbl">КРИТ</span></span>
+          </div>
+        </div>
+      </div>
       <div id="gunMark" />
       <div id="mgMark" />
       <div id="tutTargetArrow" className="hud hidden" aria-hidden="true">
@@ -85,11 +133,6 @@ export default function App() {
         <div className="cell">
           <div id="gear" className="big">N</div>
           <div id="statusGearLbl" className="lbl">ПЕРЕД</div>
-        </div>
-        <div className="cell">
-          <div id="reloadRing">
-            <span id="reloadTxt">ГОТОВ</span>
-          </div>
         </div>
         <div className="cell">
           <div id="hullBrg" className="big">000</div>

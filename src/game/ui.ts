@@ -707,6 +707,17 @@ export function createUI(h: UIHandlers) {
     const hpAliveLbl = $('hpAliveLbl');
     if (hpAliveLbl) hpAliveLbl.textContent = t('hudAlive');
 
+    const reloadStateLbl = $('reloadStateLbl');
+    if (reloadStateLbl) reloadStateLbl.textContent = t('hudReloadGunLbl');
+    const tsdTitleLbl = $('tsdTitleLbl');
+    if (tsdTitleLbl) tsdTitleLbl.textContent = t('hudTsdTitle');
+    const tsdOkLbl = $('tsdOkLbl');
+    if (tsdOkLbl) tsdOkLbl.textContent = t('hudTsdOk');
+    const tsdDmgLbl = $('tsdDmgLbl');
+    if (tsdDmgLbl) tsdDmgLbl.textContent = t('hudTsdDmg');
+    const tsdCritLbl = $('tsdCritLbl');
+    if (tsdCritLbl) tsdCritLbl.textContent = t('hudTsdCrit');
+
     const msAllyLbl = $('msAllyLbl');
     if (msAllyLbl) msAllyLbl.textContent = t('hudWe');
     const msEnemyLbl = $('msEnemyLbl');

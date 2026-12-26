@@ -12,6 +12,15 @@ import {
 } from './world';
 import type { TreeInstanceState } from './envCollision';
 import { resolveBuildingLod, resolveTreeLod, sectorIndexFor, type VisibilityController } from './visibility';
+import {
+  buildBench,
+  buildCrateCluster,
+  buildPedestrian,
+  buildRubblePile,
+  buildSandbagWall,
+  buildWreckedTankHulk,
+  createMapPropPalette,
+} from './mapProps';
 
 /**
  * Shared builder for compact "urban" maps (Paris, Moscow, ...).
@@ -712,6 +721,80 @@ export function createUrbanWorld(scene: THREE.Scene, cfg: UrbanMapConfig): GameW
       if (x > o.min.x - 1 && x < o.max.x + 1 && z > o.min.z - 1 && z < o.max.z + 1 && o.max.y - o.min.y > 1.5) return false;
     }
     return true;
+  }
+
+  // Battlefield Storytelling Props across Urban Maps (wrecks, sandbags, crates, rubble, benches, pedestrians)
+  {
+    const pal = createMapPropPalette();
+    const freeSpot = (x: number, z: number, pad = 3.2): boolean => {
+      if (Math.hypot(x - cfg.spawnPlayer.x, z - cfg.spawnPlayer.z) < 48) return false;
+      for (const o of obstacles) {
+        if (x > o.min.x - pad && x < o.max.x + pad && z > o.min.z - pad && z < o.max.z + pad) return false;
+      }
+      return true;
+    };
+
+    const wreckCoords: Array<[number, number, number]> = [
+      [-115, -135, 0.55],
+      [122, 128, -2.4],
+      [-165, 92, 1.45],
+      [158, -108, -1.75],
+      [0, 175, 0.2],
+      [-74, 215, -0.8],
+    ];
+    wreckCoords.forEach(([wx, wz, yaw], i) => {
+      if (!freeSpot(wx, wz, 4.5)) return;
+      const wy = heightAt(wx, wz);
+      const wreck = buildWreckedTankHulk(i * 23 + cfg.seed % 17, pal);
+      wreck.position.set(wx, wy, wz);
+      wreck.rotation.y = yaw;
+      root.add(wreck);
+      obstacles.push({
+        min: new THREE.Vector3(wx - 2.1, wy, wz - 2.6),
+        max: new THREE.Vector3(wx + 2.1, wy + 2.1, wz + 2.6),
+        kind: 'structure',
+      });
+    });
+
+    for (let i = 0; i < 14; i++) {
+      const rx = (rand() - 0.5) * 680;
+      const rz = (rand() - 0.5) * 680;
+      if (!freeSpot(rx, rz, 2.5)) continue;
+      const py = heightAt(rx, rz);
+      if (i < 6) {
+        const wall = buildSandbagWall(3.8, pal);
+        wall.position.set(rx, py, rz);
+        wall.rotation.y = rand() * Math.PI;
+        root.add(wall);
+        const crates = buildCrateCluster(i * 9 + 1, pal);
+        crates.position.set(rx + 2.2, py, rz + 1.2);
+        root.add(crates);
+      } else {
+        const pile = buildRubblePile(i * 15 + 3, pal);
+        pile.position.set(rx, py, rz);
+        root.add(pile);
+      }
+    }
+
+    // Sidewalk benches & low-poly civilian pedestrian silhouettes near safe plazas/edges
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const dist = 68 + (i % 3) * 44;
+      const px = Math.cos(ang) * dist;
+      const pz = Math.sin(ang) * dist;
+      if (!freeSpot(px, pz, 1.8)) continue;
+      const py = heightAt(px, pz);
+      if (i % 3 === 0) {
+        const bench = buildBench(pal);
+        bench.position.set(px, py, pz);
+        bench.rotation.y = -ang;
+        root.add(bench);
+      }
+      const ped = buildPedestrian(i * 19 + 5, pal);
+      ped.position.set(px + 1.6, py, pz + 0.8);
+      ped.rotation.y = ang + Math.PI * 0.5;
+      root.add(ped);
+    }
   }
 
   // ---- freeze static matrices ----

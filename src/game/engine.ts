@@ -25,6 +25,16 @@ import {
 import { Tank } from './tank';
 import { BallisticsSystem, G, DRAG_K, SUBSTEP } from './ballistics';
 import { Bot, pickRandomBotTankId, setMap } from './bots';
+import {
+  CONCUSSION_GUN_MOVE_SEC,
+  CONCUSSION_TURRET_SEC,
+  createTankDiagramState,
+  resetTankDiagramState,
+  resolveTankDiagramZone,
+  shouldTriggerConcussion,
+  TANK_DIAGRAM_ZONES,
+  type TankDiagramZone,
+} from './combatEffects';
 import { JuggernautBoss, BOSS_RAM_DISTANCE } from './boss';
 import { settings, onSettings, setSetting, setTutorialSettings, applySettingsPatch, keyName, type GameSettings, type TutorialDepth } from './settings';
 import {
@@ -4395,23 +4405,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     line(cx - 14, cy + 5 * pxMil, cx + 14, cy + 5 * pxMil);
     g.lineWidth = 1.5;
 
-    const rx = cx;
-    const ry = cy + R * 0.88;
-    const rr = 17;
-    const frac = tank.reloadFraction;
-    const broken = tank.gunDownT > 0;
-    g.lineWidth = 4;
-    g.strokeStyle = 'rgba(255,255,255,0.25)';
-    g.beginPath();
-    g.arc(rx, ry, rr, 0, Math.PI * 2);
-    g.stroke();
-    g.strokeStyle = broken ? '#ff4a3a' : tank.ready ? '#8fe36a' : '#ffb43c';
-    g.beginPath();
-    g.arc(rx, ry, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (broken ? 1 : frac));
-    g.stroke();
-    g.fillStyle = '#fff';
-    g.textAlign = 'center';
-    g.fillText(broken ? Math.ceil(tank.gunDownT) + t('hudSecShort') : tank.ready ? t('hudGunReady') : tank.reloadTimer.toFixed(1), rx, ry);
+    // Reload indicator is rendered once beside the crosshair (#reloadRing) to avoid duplicate rings.
     g.textAlign = 'left';
     g.fillStyle = '#ffd27a';
     g.font = '13px Consolas, monospace';
@@ -4429,7 +4423,22 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     mode: $('modeLabel'),
     ring: $('reloadRing'),
     rtxt: $('reloadTxt'),
+    rstate: $('reloadStateLbl'),
     cross: $('crosshair'),
+    concussionOverlay: $('concussionOverlay'),
+    tsd: $('tankStatusDiagram'),
+    tsdConcBadge: $('tsdConcussionBadge'),
+    tsdZones: {
+      hullFront: $('tsdHullFront'),
+      hullLeft: $('tsdHullLeft'),
+      hullRight: $('tsdHullRight'),
+      hullRear: $('tsdHullRear'),
+      turret: $('tsdTurret'),
+      barrel: $('tsdBarrel'),
+      trackLeft: $('tsdTrackLeft'),
+      trackRight: $('tsdTrackRight'),
+      engine: $('tsdEngine'),
+    } as Record<TankDiagramZone, HTMLElement | null>,
     gun: $('gunMark'),
     mgMark: $('mgMark'),
     mv: $('mv'),
@@ -4527,6 +4536,27 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   }
   let fpsAcc = 0;
   let fpsN = 0;
+  const diagramState = createTankDiagramState();
+  let lastDiagramAlive = true;
+  let lastDiagramSpecId = tank.spec.id;
+  let lastDiagramHp = tank.hp;
+  const syncTankDiagram = (tk: Tank) => {
+    const revived = tk.alive && (!lastDiagramAlive || tk.spec.id !== lastDiagramSpecId || (tk.hp >= tk.maxHp && lastDiagramHp < tk.maxHp * 0.99));
+    if (revived) resetTankDiagramState(diagramState);
+    lastDiagramAlive = tk.alive;
+    lastDiagramSpecId = tk.spec.id;
+    lastDiagramHp = tk.hp;
+    for (const z of TANK_DIAGRAM_ZONES) {
+      const node = el.tsdZones[z];
+      if (!node) continue;
+      let lvl = diagramState[z];
+      if ((z === 'trackLeft' || z === 'trackRight') && tk.immobT > 0) lvl = 2;
+      if (z === 'barrel' && tk.gunDownT > 0) lvl = 2;
+      if (!tk.alive) lvl = 2;
+      node.classList.toggle('lvl-1', lvl === 1);
+      node.classList.toggle('lvl-2', lvl === 2);
+    }
+  };
 
   const hudCache = {
     speed: '',
@@ -4540,7 +4570,13 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     ringP: '',
     ringLoading: false,
     ringBroken: false,
+    ringConcussed: false,
+    ringDisplay: '',
     rtxt: '',
+    rstate: '',
+    concOp: '',
+    tsdConc: false,
+    tsdBadge: '',
     hpW: '',
     hpBg: '',
     tankTag: '',
@@ -4731,12 +4767,18 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     }
 
     const broken = tank.gunDownT > 0;
+    const concussed = tank.concussionT > 0;
+    const ringDisp = !spectating && mode !== 'binoc' ? 'inline-flex' : 'none';
+    if (ringDisp !== hudCache.ringDisplay) {
+      hudCache.ringDisplay = ringDisp;
+      el.ring.style.display = ringDisp;
+    }
     const ringP = String(Math.round(tank.reloadFraction * 100));
     if (ringP !== hudCache.ringP) {
       hudCache.ringP = ringP;
       el.ring.style.setProperty('--p', ringP);
     }
-    const ringLoading = !tank.ready && !broken;
+    const ringLoading = !tank.ready && !broken && !concussed;
     if (ringLoading !== hudCache.ringLoading) {
       hudCache.ringLoading = ringLoading;
       el.ring.classList.toggle('loading', ringLoading);
@@ -4745,10 +4787,47 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       hudCache.ringBroken = broken;
       el.ring.classList.toggle('broken', broken);
     }
-    const rtxt = broken ? Math.ceil(tank.gunDownT) + t('hudSecShort') : tank.ready ? t('hudGunReady') : tank.reloadTimer.toFixed(1);
+    if (concussed !== hudCache.ringConcussed) {
+      hudCache.ringConcussed = concussed;
+      el.ring.classList.toggle('concussed', concussed);
+    }
+    const rtxt = concussed
+      ? Math.ceil(tank.concussionT) + t('hudSecShort')
+      : broken
+        ? Math.ceil(tank.gunDownT) + t('hudSecShort')
+        : tank.ready
+          ? t('hudGunReady')
+          : tank.reloadTimer.toFixed(1);
     if (rtxt !== hudCache.rtxt) {
       hudCache.rtxt = rtxt;
       el.rtxt.textContent = rtxt;
+    }
+    const rstate = concussed ? t('hudReloadConcussed') : t('hudReloadGunLbl');
+    if (el.rstate && rstate !== hudCache.rstate) {
+      hudCache.rstate = rstate;
+      el.rstate.textContent = rstate;
+    }
+
+    // Concussion screen pulse overlay + top-left diagram sync
+    const concOp = concussed
+      ? (Math.min(1, tank.concussionT / 1.2) * (0.36 + 0.14 * Math.sin(performance.now() * 0.012))).toFixed(2)
+      : '0';
+    if (el.concussionOverlay && concOp !== hudCache.concOp) {
+      hudCache.concOp = concOp;
+      el.concussionOverlay.style.opacity = concOp;
+    }
+    syncTankDiagram(tank);
+    if (el.tsd && concussed !== hudCache.tsdConc) {
+      hudCache.tsdConc = concussed;
+      el.tsd.classList.toggle('concussed', concussed);
+    }
+    if (el.tsdConcBadge) {
+      const badgeTxt = concussed ? `${t('hudConcussionBadge')} ${Math.ceil(tank.concussionT)}${t('hudSecShort')}` : '';
+      if (badgeTxt !== hudCache.tsdBadge) {
+        hudCache.tsdBadge = badgeTxt;
+        el.tsdConcBadge.textContent = badgeTxt;
+        el.tsdConcBadge.classList.toggle('hidden', !concussed);
+      }
     }
 
     const hpPct = Math.max(0, Math.min(100, (tank.hp / tank.maxHp) * 100));
@@ -5069,7 +5148,10 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     }
 
     let d = '';
-    if (tank.immobT > 0) d += t('hudTrackDamagedRepair', { t: Math.ceil(tank.immobT) });
+    if (tank.concussionT > 0) {
+      d += t('hudConcussionStatus', { t: Math.ceil(tank.concussionT), tt: Math.ceil(tank.concussionTurretT) });
+    }
+    if (tank.immobT > 0) d += (d ? '<br>' : '') + t('hudTrackDamagedRepair', { t: Math.ceil(tank.immobT) });
     if (tank.gunDownT > 0) d += (d ? '<br>' : '') + t('hudBarrelDamagedRepair', { t: Math.ceil(tank.gunDownT) });
     if (boss && boss.playerFire.inFlame) {
       d += (d ? '<br>' : '') + t('hudOnFireDps', { dps: boss.playerFire.directDps });
@@ -6094,10 +6176,31 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       }
       if (settings.hitcam && !e.isMg) hitcam.show(e);
     }
+    // 25% concussion roll on any penetrating non-MG hit (blocks driving/gun/MG 5s, turret 3s)
+    const inflictedConcussion = shouldTriggerConcussion(e.result, !!e.isMg, e.destroyed);
+    if (inflictedConcussion) {
+      e.target.concuss(CONCUSSION_GUN_MOVE_SEC, CONCUSSION_TURRET_SEC);
+      if (e.target === tank) {
+        audio.play('concussion', null, 1.15, true);
+        shake = Math.max(shake, 0.9);
+        showMsg(t('msgYouConcussed'), '#ff6b5f');
+      } else if (e.owner === tank) {
+        showMsg(t('msgEnemyConcussed'), '#e08e26');
+      }
+    }
+
     if (e.target === tank) {
+      const z = resolveTankDiagramZone(e.part, e.lp, e.side);
+      const sev: 1 | 2 =
+        !e.isMg && (e.result === 'pen' || e.result === 'crit' || e.result === 'fuel' || e.result === 'track' || e.result === 'barrel')
+          ? 2
+          : 1;
+      if (sev > diagramState[z]) diagramState[z] = sev;
       if (!e.isMg) {
         shake = Math.max(shake, e.result === 'fuel' ? 1.1 : 0.5);
-        showMsg(t('msgYouWereHit', { res: getCombatResultText(e.result) }), '#ff9a7a');
+        if (!inflictedConcussion) {
+          showMsg(t('msgYouWereHit', { res: getCombatResultText(e.result) }), '#ff9a7a');
+        }
       } else {
         shake = Math.max(shake, 0.06);
       }

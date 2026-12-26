@@ -564,6 +564,8 @@ export class Tank {
   maxHp: number;
   immobT = 0;
   gunDownT = 0;
+  concussionT = 0;
+  concussionTurretT = 0;
   god = false;
   isPlayer = false;
   isBot = false;
@@ -6015,6 +6017,8 @@ export class Tank {
       tg.add(this.binocObj);
     }
 
+    this._applySharedMicroDetails(hullMat, darkMat, metalMat);
+
     this._fineDetails = [];
     this._shadowMeshes = [];
     const wheelSet = new Set<THREE.Object3D>(this.wheels.map((w) => w.mesh));
@@ -6528,6 +6532,11 @@ export class Tank {
       this.immobT = Math.max(0, this.immobT - dt);
       ctrl = { throttle: 0, steer: 0, brake: true };
     }
+    if (this.concussionT > 0) {
+      this.concussionT = Math.max(0, this.concussionT - dt);
+      ctrl = { throttle: 0, steer: 0, brake: true };
+    }
+    if (this.concussionTurretT > 0) this.concussionTurretT = Math.max(0, this.concussionTurretT - dt);
     if (this.gunDownT > 0) this.gunDownT = Math.max(0, this.gunDownT - dt);
     if (this.shootAndScootT > 0) this.shootAndScootT = Math.max(0, this.shootAndScootT - dt);
     if (this.recentShotT > 0) this.recentShotT = Math.max(0, this.recentShotT - dt);
@@ -6800,6 +6809,8 @@ export class Tank {
       this._wreckFx(dt, fx);
     }
     if (this.immobT > 0) this.immobT = Math.max(0, this.immobT - dt);
+    if (this.concussionT > 0) this.concussionT = Math.max(0, this.concussionT - dt);
+    if (this.concussionTurretT > 0) this.concussionTurretT = Math.max(0, this.concussionTurretT - dt);
     if (this.gunDownT > 0) this.gunDownT = Math.max(0, this.gunDownT - dt);
     if (this.shootAndScootT > 0) this.shootAndScootT = Math.max(0, this.shootAndScootT - dt);
     if (this.recentShotT > 0) this.recentShotT = Math.max(0, this.recentShotT - dt);
@@ -7045,7 +7056,7 @@ export class Tank {
   }
 
   updateTurret(dt: number, aimYaw: number, aimElev: number): void {
-    if (!this.alive) return;
+    if (!this.alive || this.concussionTurretT > 0) return;
     const st = this.stats;
     const casemateLim = st.casemateTraverseRad;
     const hydro = getHydropneumaticState(this.abilityState, st.ability);
@@ -7098,6 +7109,210 @@ export class Tank {
   }
   disableGun(sec: number): void {
     this.gunDownT = Math.max(this.gunDownT, sec);
+  }
+  concuss(gunMoveSec = 5, turretSec = 3): void {
+    if (!this.alive) return;
+    this.concussionT = Math.max(this.concussionT, gunMoveSec);
+    this.concussionTurretT = Math.max(this.concussionTurretT, turretSec);
+  }
+
+  private _applySharedMicroDetails(
+    hullMat: THREE.Material,
+    darkMat: THREE.Material,
+    metalMat: THREE.Material,
+  ): void {
+    // Skip non-standard boss/novelty hulls where extra generic boxes could clip custom shapes
+    if (this.spec.id === 'katyusha' || this.spec.id === 'maus') return;
+
+    const addPart = (
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material,
+      x: number,
+      y: number,
+      z: number,
+      parent: THREE.Object3D,
+      rx = 0,
+      ry = 0,
+      rz = 0,
+    ) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+      parent.add(m);
+      return m;
+    };
+
+    const opticsMat = new THREE.MeshStandardMaterial({
+      color: 0x163844,
+      roughness: 0.14,
+      metalness: 0.72,
+      emissive: 0x0a252e,
+      emissiveIntensity: 0.45,
+    });
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: 0xe6dec2,
+      roughness: 0.18,
+      metalness: 0.15,
+      emissive: 0x3a321a,
+      emissiveIntensity: 0.35,
+    });
+
+    const isCompact = this.spec.id === 'wiesel1a4' || this.spec.id === 'm50ontos';
+    const sc = isCompact ? 0.62 : 1;
+
+    // Hull tow shackles & front headlight brush-guards (measured dynamically from existing hull)
+    this.hullGroup.updateMatrixWorld(true);
+    const hullBox = new THREE.Box3();
+    for (const child of this.hullGroup.children) {
+      if (child === this.turretGroup || child.name === 'accessory') continue;
+      if ((child as THREE.Mesh).isMesh || child.type === 'Group') {
+        const b = new THREE.Box3().setFromObject(child);
+        if (Number.isFinite(b.min.x)) hullBox.union(b);
+      }
+    }
+    if (Number.isFinite(hullBox.min.z)) {
+      const zFront = Math.min(3.55, hullBox.max.z - 0.12);
+      const zRear = Math.max(-3.55, hullBox.min.z + 0.14);
+      const deckY = Math.max(0.75, hullBox.max.y - 0.08);
+      const sideX = Math.max(0.68, Math.min(1.58, (hullBox.max.x - hullBox.min.x) * 0.4));
+
+      // Front & rear tow shackles
+      for (const sx of [-0.62 * sc, 0.62 * sc]) {
+        addPart(new THREE.BoxGeometry(0.11 * sc, 0.14 * sc, 0.18 * sc), metalMat, sx, 0.92 * sc, zFront, this.hullGroup);
+        addPart(new THREE.BoxGeometry(0.11 * sc, 0.14 * sc, 0.18 * sc), metalMat, sx, 0.92 * sc, zRear, this.hullGroup);
+      }
+      // Front Armored Headlights with cage guard
+      for (const sx of [-sideX * 0.86, sideX * 0.86]) {
+        const hl = addPart(new THREE.CylinderGeometry(0.08 * sc, 0.08 * sc, 0.1 * sc, 8), darkMat, sx, deckY * 0.84, zFront - 0.25, this.hullGroup, Math.PI / 2);
+        hl.name = 'microDetail';
+        addPart(new THREE.CylinderGeometry(0.055 * sc, 0.055 * sc, 0.03 * sc, 8), lensMat, sx, deckY * 0.84, zFront - 0.19, this.hullGroup, Math.PI / 2);
+        // Brush guard hoop
+        addPart(new THREE.BoxGeometry(0.22 * sc, 0.028 * sc, 0.028 * sc), metalMat, sx, deckY * 0.84 + 0.1 * sc, zFront - 0.22, this.hullGroup);
+      }
+      // Side recovery tow cables along hull fenders
+      for (const sx of [-sideX, sideX]) {
+        addPart(new THREE.CylinderGeometry(0.028 * sc, 0.028 * sc, 2.35 * sc, 6), metalMat, sx, deckY * 0.8, 0.15, this.hullGroup, Math.PI / 2);
+        addPart(new THREE.BoxGeometry(0.08 * sc, 0.06 * sc, 0.16 * sc), darkMat, sx, deckY * 0.8, -1.0 * sc, this.hullGroup);
+        addPart(new THREE.BoxGeometry(0.08 * sc, 0.06 * sc, 0.16 * sc), darkMat, sx, deckY * 0.8, 1.3 * sc, this.hullGroup);
+      }
+      // Rear stowage jerrycans & exhaust louver grille
+      if (!isCompact) {
+        addPart(new THREE.BoxGeometry(0.95, 0.08, 0.56), darkMat, 0, deckY * 0.88, zRear + 0.55, this.hullGroup);
+        for (let i = -2; i <= 2; i++) {
+          addPart(new THREE.BoxGeometry(0.88, 0.03, 0.045), metalMat, 0, deckY * 0.92, zRear + 0.55 + i * 0.1, this.hullGroup);
+        }
+        addPart(new THREE.BoxGeometry(0.22, 0.34, 0.32), hullMat, -sideX * 0.62, deckY * 0.85, zRear + 0.18, this.hullGroup);
+        addPart(new THREE.BoxGeometry(0.22, 0.34, 0.32), darkMat, sideX * 0.62, deckY * 0.85, zRear + 0.18, this.hullGroup);
+      }
+    }
+
+    // Turret micro-details (smoke launchers, antennas, optics pod, bustle rack)
+    if (this.spec.turretless || !this.turretGroup || this.turretGroup.children.length === 0) return;
+    const tBox = new THREE.Box3();
+    for (const child of this.turretGroup.children) {
+      if (child === this.gunPivot || child === this.sightObj || child === this.binocObj) continue;
+      if ((child as THREE.Mesh).isMesh) {
+        const b = new THREE.Box3().setFromObject(child);
+        if (Number.isFinite(b.min.y)) tBox.union(b);
+      }
+    }
+    if (!Number.isFinite(tBox.max.y)) return;
+
+    const invPos = new THREE.Vector3();
+    this.turretGroup.getWorldPosition(invPos);
+    const roofY = Math.max(0.45, Math.min(1.45, tBox.max.y - invPos.y));
+    const tHalfW = Math.max(0.55, Math.min(1.55, (tBox.max.x - tBox.min.x) * 0.45));
+    const tRearZ = Math.max(-2.2, Math.min(-0.45, tBox.min.z - invPos.z + 0.18));
+    const tFrontZ = Math.min(1.45, Math.max(0.45, tBox.max.z - invPos.z - 0.35));
+
+    // Side smoke grenade discharger banks (4 tubes each side)
+    if (!isCompact) {
+      for (const side of [-1, 1]) {
+        const bank = new THREE.Group();
+        bank.position.set(side * (tHalfW - 0.04), roofY * 0.56, tFrontZ * 0.48);
+        bank.rotation.y = side * 0.38;
+        bank.rotation.x = -0.34;
+        addPart(new THREE.BoxGeometry(0.18, 0.18, 0.14), darkMat, 0, 0, 0, bank);
+        for (let r = 0; r < 2; r++) {
+          for (let c = 0; c < 2; c++) {
+            addPart(
+              new THREE.CylinderGeometry(0.04, 0.04, 0.24, 6),
+              metalMat,
+              (c - 0.5) * 0.08,
+              (r - 0.5) * 0.075,
+              0.11,
+              bank,
+              Math.PI / 2,
+            );
+          }
+        }
+        this.turretGroup.add(bank);
+      }
+    }
+
+    // Commander panoramic periscope sight pod
+    const opticGrp = new THREE.Group();
+    opticGrp.position.set(-tHalfW * 0.48, roofY + 0.12 * sc, tFrontZ * 0.35);
+    addPart(new THREE.CylinderGeometry(0.13 * sc, 0.15 * sc, 0.2 * sc, 8), hullMat, 0, 0, 0, opticGrp);
+    addPart(new THREE.BoxGeometry(0.16 * sc, 0.09 * sc, 0.06 * sc), opticsMat, 0, 0.03 * sc, 0.12 * sc, opticGrp);
+    this.turretGroup.add(opticGrp);
+
+    // Dual spring-mounted whip antennas on rear turret bustle
+    for (const side of [-1, 1]) {
+      const ax = side * tHalfW * 0.68;
+      addPart(new THREE.CylinderGeometry(0.045 * sc, 0.055 * sc, 0.1 * sc, 6), darkMat, ax, roofY + 0.04, tRearZ + 0.15, this.turretGroup);
+      addPart(new THREE.CylinderGeometry(0.008, 0.018, (side === 1 ? 1.85 : 1.55) * sc, 4), metalMat, ax, roofY + (side === 1 ? 0.96 : 0.82) * sc, tRearZ + 0.15, this.turretGroup, -0.06, 0, side * 0.04);
+    }
+
+    // Rear turret stowage grab rail
+    if (!isCompact) {
+      addPart(new THREE.BoxGeometry(tHalfW * 1.15, 0.045, 0.045), metalMat, 0, roofY * 0.72, tRearZ - 0.12, this.turretGroup);
+      for (const sx of [-tHalfW * 0.5, tHalfW * 0.5]) {
+        addPart(new THREE.BoxGeometry(0.045, 0.045, 0.22), darkMat, sx, roofY * 0.72, tRearZ - 0.02, this.turretGroup);
+      }
+    }
+
+    // Modern turret-roof heavy MG / Remote Weapon Station (RWS / CROWS / Kord / MG3)
+    const MODERN_ROOF_MG_TANKS = new Set([
+      't72b3',
+      'leopard2a4',
+      'm1a1',
+      'ztz96a',
+      't90m',
+      'merkava4',
+      'challenger2',
+      'leclerc',
+      'leopard2a7v',
+      'k2',
+      'm1a2sep',
+      't14armata',
+      'type10',
+      'm1a2sepv3',
+      'kf51panther',
+      'bmpt_terminator',
+      'm109a6_paladin',
+      'gct_auf1',
+      'koalitsiya_sv',
+      'archer',
+    ]);
+    if (MODERN_ROOF_MG_TANKS.has(this.spec.id)) {
+      const rws = new THREE.Group();
+      rws.position.set(tHalfW * 0.44, roofY, tFrontZ * 0.12);
+      // Armored rotary base & dual yoke uprights
+      addPart(new THREE.CylinderGeometry(0.16, 0.2, 0.12, 8), darkMat, 0, 0.06, 0, rws);
+      addPart(new THREE.BoxGeometry(0.28, 0.22, 0.22), hullMat, 0, 0.2, -0.02, rws);
+      // Thermal / laser rangefinder optic pod
+      addPart(new THREE.BoxGeometry(0.16, 0.15, 0.24), darkMat, -0.2, 0.28, 0.04, rws);
+      addPart(new THREE.BoxGeometry(0.1, 0.08, 0.03), opticsMat, -0.2, 0.28, 0.17, rws);
+      // Heavy 12.7mm / 7.62mm receiver & ammo drum box
+      addPart(new THREE.BoxGeometry(0.13, 0.15, 0.46), darkMat, 0.04, 0.34, 0.06, rws);
+      addPart(new THREE.BoxGeometry(0.14, 0.2, 0.26), hullMat, 0.19, 0.3, 0.02, rws);
+      // Heavy barrel + perforated shroud + flash hider
+      addPart(new THREE.CylinderGeometry(0.034, 0.04, 0.34, 7), metalMat, 0.04, 0.34, 0.44, rws, Math.PI / 2);
+      addPart(new THREE.CylinderGeometry(0.019, 0.024, 0.92, 6), metalMat, 0.04, 0.34, 0.72, rws, Math.PI / 2);
+      addPart(new THREE.CylinderGeometry(0.03, 0.026, 0.11, 6), darkMat, 0.04, 0.34, 1.2, rws, Math.PI / 2);
+      this.turretGroup.add(rws);
+    }
   }
 
   destroy(crit: boolean): void {
@@ -7556,6 +7771,8 @@ export class Tank {
     this._burn = 0;
     this.immobT = 0;
     this.gunDownT = 0;
+    this.concussionT = 0;
+    this.concussionTurretT = 0;
     this._turretLift = 0;
     this._turretVel = 0;
     this._wreckTilt = 0;
@@ -7747,7 +7964,7 @@ export class Tank {
   }
 
   fire() {
-    if (!this.alive || this.gunDownT > 0 || this.reloadTimer > 0) return null;
+    if (!this.alive || this.gunDownT > 0 || this.concussionT > 0 || this.reloadTimer > 0) return null;
     const barrage = getBarrageMultipliers(this.secondaryAbilityState, this.stats.secondaryAbility);
     const c4i = getC4iState(this.secondaryAbilityState, this.stats.secondaryAbility);
     // Autoloader passive guarantees reload is never slowed by crew/loader state
@@ -7961,7 +8178,7 @@ export class Tank {
   }
 
   fireMg() {
-    if (!this.alive || this.stats.noMg) return null;
+    if (!this.alive || this.stats.noMg || this.concussionT > 0) return null;
     const mg = this.stats.mg;
     if (!tryFireMg(this.mgState, mg)) return null;
     const pos = new THREE.Vector3();

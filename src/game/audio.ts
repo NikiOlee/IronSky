@@ -27,10 +27,11 @@ const LOUD_SOUNDS = new Set([
   'bomberFlyover',
   'bombWhistle',
   'kstamHit',
+  'concussion',
 ]);
 
 const SOUND_COOLDOWNS_MS: Record<string, number> = {
-  mg: 55,
+  mg: 52,
   mgHit: 75,
   flame: 90,
   snap: 60,
@@ -44,6 +45,7 @@ const SOUND_COOLDOWNS_MS: Record<string, number> = {
   ampHit: 55,
   cannon: 35,
   kstamLockTick: 60,
+  concussion: 450,
   ui_tick: 35,
   ui_click: 35,
 };
@@ -682,19 +684,37 @@ class AudioSys {
           }
           break;
         case 'explosion':
-          this._explosion(dst, t, 1);
+          this._explosion(dst, t, 1.15);
           break;
         case 'bigexplosion':
-          this._explosion(dst, t, 2);
-          this._burst(dst, t, 2.6, 0.9, 'lowpass', 300, 40);
-          this._tone(dst, 'sine', 45, 20, t, 2.2, 0.82);
+          this._explosion(dst, t, 2.25);
+          this._tone(dst, 'sine', 62, 18, t, 2.55, 0.92);
+          this._tone(dst, 'triangle', 118, 28, t, 0.48, 0.56);
+          this._burst(dst, t, 0.045, 0.92, 'highpass', 2600, 1800);
+          this._burst(dst, t + 0.08, 3.2, 0.92, 'lowpass', 340, 38);
+          this._burst(dst, t + 0.24 + Math.random() * 0.14, 0.45, 0.55, 'bandpass', 620, 180, 0.7);
           break;
         case 'fuelExplosion':
-          this._explosion(dst, t, 2.2);
-          this._tone(dst, 'sawtooth', 160, 26, t, 0.85, 0.62);
-          this._tone(dst, 'sine', 52, 18, t, 2.5, 0.85);
-          this._burst(dst, t + 0.04, 2.2, 0.85, 'bandpass', 720, 140, 0.8);
-          this._burst(dst, t + 0.15, 2.8, 0.72, 'lowpass', 420, 60);
+          this._explosion(dst, t, 2.45);
+          this._tone(dst, 'sawtooth', 178, 22, t, 0.95, 0.68);
+          this._tone(dst, 'sine', 58, 16, t, 2.9, 0.95);
+          this._burst(dst, t + 0.03, 2.6, 0.92, 'bandpass', 820, 120, 0.75);
+          this._burst(dst, t + 0.14, 3.5, 0.85, 'lowpass', 460, 44);
+          this._burst(dst, t + 0.32, 0.62, 0.58, 'bandpass', 1200, 260, 0.9);
+          break;
+        case 'concussion':
+          // Heavy metal-on-metal armor clang ("ТЫЫЫЫН") + high-pitched ear ringing
+          this._tone(dst, 'sine', 125, 34, t, 0.42, 0.88);
+          this._tone(dst, 'triangle', 682, 640, t, 1.35, 0.58);
+          this._tone(dst, 'sine', 1085, 1020, t, 1.65, 0.48);
+          this._tone(dst, 'sine', 1790, 1710, t, 1.45, 0.34);
+          this._tone(dst, 'sine', 2610, 2520, t, 0.95, 0.22);
+          this._burst(dst, t, 0.09, 0.82, 'bandpass', 1850, 950, 2.2);
+          this._burst(dst, t, 0.035, 0.68, 'highpass', 3200, 2400);
+          // Lingering dual-tone tinnitus ring sweeping slowly downward
+          this._tone(dst, 'sine', 4160, 3920, t + 0.06, 3.8, 0.19);
+          this._tone(dst, 'sine', 4390, 4120, t + 0.09, 3.5, 0.11);
+          this._burst(dst, t + 0.05, 0.95, 0.22, 'lowpass', 240, 80);
           break;
         case 'ricochet':
           this._tone(dst, 'sine', 2600, 2000, t, 0.55, 0.45);
@@ -740,13 +760,19 @@ class AudioSys {
           this._burst(dst, t, 0.045, 0.46, 'bandpass', 2800, 1200, 1.4);
           break;
         case 'mg': {
-          const j = 0.94 + Math.random() * 0.12;
-          this._tone(dst, 'sine', 118 * j, 46, t, 0.036, 0.48);
-          this._burst(dst, t, 0.068, 0.62, 'lowpass', 5200 * j, 520, 0.45);
-          this._burst(dst, t, 0.016, 0.38, 'highpass', 2400 * j, 2400, 0.5);
+          const j = 0.93 + Math.random() * 0.14;
+          // Heavy chamber punch + snappy supersonic crack + mechanical bolt clack
+          this._tone(dst, 'sine', 148 * j, 42, t, 0.044, 0.6);
+          this._tone(dst, 'triangle', 260 * j, 78, t, 0.024, 0.26);
+          this._burst(dst, t, 0.075, 0.74, 'lowpass', 5800 * j, 410, 0.52);
+          this._burst(dst, t, 0.02, 0.56, 'highpass', 2850 * j, 2200, 0.55);
+          this._burst(dst, t + 0.012, 0.055, 0.34, 'bandpass', 1420 * j, 520, 0.9);
           if (own) {
-            this._tone(dst, 'sawtooth', 1420 * j, 820, t, 0.012, 0.08);
-            this._burst(dst, t + 0.02, 0.085, 0.16, 'lowpass', 850, 220, 0.4);
+            this._tone(dst, 'sawtooth', 1680 * j, 740, t, 0.016, 0.14);
+            this._burst(dst, t + 0.018, 0.1, 0.22, 'lowpass', 980, 190, 0.45);
+            if (Math.random() < 0.45) {
+              this._tone(dst, 'sine', 3850 * j, 3420, t + 0.045, 0.028, 0.055);
+            }
           }
           break;
         }
@@ -885,12 +911,21 @@ class AudioSys {
   }
 
   private _explosion(dst: AudioNode, t: number, size: number): void {
-    const safeSize = clamp(size, 0.5, 2.6);
-    this._tone(dst, 'sine', 80, 28, t, 1.05 * safeSize, 0.82);
-    this._burst(dst, t, 1.55 * safeSize, 0.85, 'lowpass', 1200, 90);
-    this._burst(dst, t, 0.38, 0.42, 'bandpass', 600, 600);
-    for (let i = 0; i < 2; i++) {
-      this._burst(dst, t + 0.22 + Math.random() * 0.75, 0.05, 0.2, 'highpass', 4000, 4000);
+    const safeSize = clamp(size, 0.5, 2.8);
+    // Transient crack + sub-bass shock punch
+    this._burst(dst, t, 0.038, 0.85, 'highpass', 3200, 2100);
+    this._tone(dst, 'sine', 96, 22, t, 1.18 * safeSize, 0.92);
+    this._tone(dst, 'triangle', 156, 36, t, 0.36 * Math.min(1.8, safeSize), 0.52);
+    // Roaring fire body sweeping down from bright blast to deep rumble
+    this._burst(dst, t, 1.85 * safeSize, 0.95, 'lowpass', 2400, 82);
+    this._burst(dst, t + 0.02, 0.62 * safeSize, 0.62, 'bandpass', 560, 118, 0.65);
+    // Delayed heavy air-pressure tail
+    this._burst(dst, t + 0.11, 2.1 * safeSize, 0.52, 'lowpass', 380, 42);
+    // Crisp debris & shrapnel crackles
+    const pops = safeSize > 1.5 ? 5 : 3;
+    for (let i = 0; i < pops; i++) {
+      const delay = 0.14 + i * 0.16 + Math.random() * 0.38;
+      this._burst(dst, t + delay, 0.055 + Math.random() * 0.05, 0.28, 'highpass', 2900 + Math.random() * 1400, 2400);
     }
   }
 
