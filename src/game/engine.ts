@@ -4089,7 +4089,10 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
         return;
       }
       katyushaLockedTarget = null;
-      const flightT = clamp(dist / 72 + 2.4, 2.5, 9.2);
+      const flightT =
+        tank.spec.id === DORA_TANK_ID
+          ? clamp(dist / 240 + 0.85, 0.9, 2.4)
+          : clamp(dist / 72 + 2.4, 2.5, 9.2);
       artyLastFlightT = flightT;
       const isPinpoint = Boolean(
         tank.abilityState?.primed && tank.spec.ability?.type === 'paladin_excalibur',
@@ -7683,7 +7686,10 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
               targetPt.y = sampleGroundSurfaceY(targetPt.x, targetPt.z);
             }
             const dist = Math.hypot(targetPt.x - shot.pos.x, targetPt.z - shot.pos.z);
-            const baseFlight = clamp(dist / 72 + 2.4, 2.5, 9.2);
+            const baseFlight =
+              tank.spec.id === DORA_TANK_ID
+                ? clamp(dist / 240 + 0.85, 0.9, 2.4)
+                : clamp(dist / 72 + 2.4, 2.5, 9.2);
             const spreadRad = shot.pinpoint
               ? 0
               : (tank.spec.artillerySpread ?? 12) * clamp(dist / 500, 0.35, 1.45);

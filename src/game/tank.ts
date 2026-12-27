@@ -6676,12 +6676,7 @@ export class Tank {
         this.speed = 0;
       }
       this._sampleGround(dt, false);
-      const sTargetR = -clamp(this.accel, -5, 5) * 0.0018;
-      const accR = -55 * (this._springX - sTargetR) - 10 * this._springV;
-      this._springV += accR * dt;
-      this._springX += this._springV * dt;
-      return;
-    }
+    } else {
 
     const speedNorm = Math.min(1, sAbs / Math.max(1, effectiveMaxSpeed));
     const maxRate = (38 * pivotBoost - (38 * pivotBoost - 22) * speedNorm) * DEG;
@@ -6781,7 +6776,13 @@ export class Tank {
       }
     }
 
-    this._sampleGround(dt, false);
+      this._sampleGround(dt, false);
+    }
+
+    const fx_ = Math.sin(this.heading);
+    const fz_ = Math.cos(this.heading);
+    const p = this.root.position;
+    const isMaus = this.spec.id === 'maus';
 
     const sTarget = -clamp(this.accel, -9, 9) * 0.004;
     const acc = -70 * (this._springX - sTarget) - 9 * this._springV;

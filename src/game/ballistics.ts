@@ -1708,8 +1708,9 @@ export class BallisticsSystem {
     const isMg = type === 'MG';
     const isDm63 = type === 'DM63';
     const isExcalibur = type === 'PALADIN_EXCALIBUR';
+    const isDora = type === 'DORA_HE';
     const d = this._v.copy(dir);
-    if (!isMg && !isExcalibur && !owner?.spec.stabilized && !customGravity) {
+    if (!isMg && !isExcalibur && !isDora && !owner?.spec.stabilized && !customGravity) {
       d.x += rnd(-1, 1) * 0.00015;
       d.y += rnd(-1, 1) * 0.00015;
       d.z += rnd(-1, 1) * 0.00015;
@@ -1721,6 +1722,11 @@ export class BallisticsSystem {
       streak.scale.set(0.55, 0.55, 4.2);
       const core = new THREE.Mesh(this.coreGeo, this.coreMat);
       core.scale.setScalar(0.38);
+      group.add(streak, core);
+    } else if (isDora) {
+      streak.scale.set(2.8, 2.8, 22);
+      const core = new THREE.Mesh(this.coreGeo, this.coreMat);
+      core.scale.setScalar(2.4);
       group.add(streak, core);
     } else if (isDm63 || isExcalibur) {
       streak.scale.set(1.35, 1.35, 14.5);
@@ -1734,10 +1740,10 @@ export class BallisticsSystem {
     const tp = new Float32Array(TRAIL_N * 3);
     const tc = new Float32Array(TRAIL_N * 3);
     for (let i = 0; i < TRAIL_N; i++) {
-      const f = Math.pow(1 - i / (TRAIL_N - 1), 1.6) * (isMg ? 0.55 : isDm63 || isExcalibur ? 1.45 : isHe ? 1.25 : 1);
+      const f = Math.pow(1 - i / (TRAIL_N - 1), 1.6) * (isMg ? 0.55 : isDora ? 2.0 : isDm63 || isExcalibur ? 1.45 : isHe ? 1.25 : 1);
       tc[i * 3] = isDm63 ? f * 0.65 : f;
-      tc[i * 3 + 1] = f * (isMg ? 0.72 : isDm63 ? 0.96 : isExcalibur ? 0.85 : 0.55);
-      tc[i * 3 + 2] = f * (isMg ? 0.28 : isDm63 ? 1.0 : isExcalibur ? 0.42 : 0.18);
+      tc[i * 3 + 1] = f * (isMg ? 0.72 : isDora ? 0.7 : isDm63 ? 0.96 : isExcalibur ? 0.85 : 0.55);
+      tc[i * 3 + 2] = f * (isMg ? 0.28 : isDora ? 0.22 : isDm63 ? 1.0 : isExcalibur ? 0.42 : 0.18);
       tp[i * 3] = pos.x;
       tp[i * 3 + 1] = pos.y;
       tp[i * 3 + 2] = pos.z;
