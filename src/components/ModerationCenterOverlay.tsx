@@ -5,8 +5,10 @@ import {
   fetchAllPlayers,
   forceUnverifyPlayerEmail,
   forceVerifyPlayerEmail,
+  grantDoraAccess,
   isProfileMutedNow,
   logoutAccount,
+  revokeDoraAccess,
   runAdminCommand,
   setUserRoleByNickname,
   type AdminListEntry,
@@ -74,6 +76,7 @@ import {
   canDeleteAccount,
   canForceVerifyEmail,
   canGrantEconomyTo,
+  canManageDora,
   canMuteTarget,
   canReviewApplications,
   canReviewHighReports,
@@ -91,6 +94,12 @@ import {
   type ModerationTabId,
   type MuteDurationId,
 } from '../firebase/roles';
+import {
+  DORA_GRANT_DURATIONS,
+  formatDoraStatusRu,
+  isDoraAccessActive,
+  type DoraGrantDurationId,
+} from '../game/dora';
 import { t } from '../game/i18n';
 import { applySettingsPatch, settings } from '../game/settings';
 import { getVehiclesByCategory } from '../game/tanks';
@@ -274,6 +283,7 @@ export function ModerationCenterOverlay({
   const [deleteConfirmUid, setDeleteConfirmUid] = useState<string | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
   const [verifyingUid, setVerifyingUid] = useState<string | null>(null);
+  const [doraDuration, setDoraDuration] = useState<DoraGrantDurationId>('perm');
   const [cmdIpInput, setCmdIpInput] = useState('');
   const [cmdIpDuration, setCmdIpDuration] = useState<IpBanDurationId>('24h');
   const [ipBans, setIpBans] = useState<IpBanAdminEntry[]>([]);
@@ -790,6 +800,63 @@ export function ModerationCenterOverlay({
       setNotice({ type: 'err', text: (err as Error).message });
     } finally {
       setVerifyingUid(null);
+      setBusy(false);
+    }
+  };
+
+  const handleGrantDora = async (target: AdminTargetSummary) => {
+    if (!canManageDora(profile.role, profile.uid, OWNER_DEVELOPER_UID)) {
+      setNotice({ type: 'err', text: 'Только Владелец может выдавать Schwerer Gustav.' });
+      return;
+    }
+    setNotice(null);
+    setBusy(true);
+    try {
+      const res = await grantDoraAccess({ targetUid: target.uid, duration: doraDuration });
+      setCmdTargetResult((prev) =>
+        prev && prev.uid === res.uid
+          ? { ...prev, doraAccess: res.doraAccess, doraExpiresAtMs: res.doraExpiresAtMs }
+          : prev,
+      );
+      setAllPlayers((prev) =>
+        prev.map((p) =>
+          p.uid === res.uid
+            ? { ...p, doraAccess: res.doraAccess, doraExpiresAtMs: res.doraExpiresAtMs }
+            : p,
+        ),
+      );
+      const label = DORA_GRANT_DURATIONS.find((d) => d.id === doraDuration)?.labelRu || 'Навсегда';
+      setNotice({ type: 'ok', text: `Выдан Schwerer Gustav игроку ${res.nickname} (${label}).` });
+    } catch (err) {
+      setNotice({ type: 'err', text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRevokeDora = async (target: AdminTargetSummary) => {
+    if (!canManageDora(profile.role, profile.uid, OWNER_DEVELOPER_UID)) {
+      setNotice({ type: 'err', text: 'Только Владелец может изымать Schwerer Gustav.' });
+      return;
+    }
+    setNotice(null);
+    setBusy(true);
+    try {
+      const res = await revokeDoraAccess({ targetUid: target.uid });
+      setCmdTargetResult((prev) =>
+        prev && prev.uid === res.uid
+          ? { ...prev, doraAccess: 'none', doraExpiresAtMs: 0 }
+          : prev,
+      );
+      setAllPlayers((prev) =>
+        prev.map((p) =>
+          p.uid === res.uid ? { ...p, doraAccess: 'none', doraExpiresAtMs: 0 } : p,
+        ),
+      );
+      setNotice({ type: 'ok', text: `Доступ к Schwerer Gustav изъят у ${res.nickname}.` });
+    } catch (err) {
+      setNotice({ type: 'err', text: (err as Error).message });
+    } finally {
       setBusy(false);
     }
   };
@@ -1648,6 +1715,45 @@ export function ModerationCenterOverlay({
           {/* ================ 6. MODERATION ACTIONS ================ */}
           {activeTab === 'moderation' && (
             <div className="mod-stack">
+              {isDoraAccessActive({
+                uid: profile.uid,
+                role: profile.role,
+                doraAccess: profile.doraAccess,
+                doraExpiresAtMs: profile.doraExpiresAtMs,
+                ownerUid: OWNER_DEVELOPER_UID,
+              }) && (
+                <div
+                  className="mod-card"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                    borderColor: 'rgba(255, 210, 122, 0.5)',
+                    background: 'rgba(84, 54, 14, 0.22)',
+                  }}
+                >
+                  <div style={{ fontSize: 13, color: '#ffd27a' }}>
+                    <b>Schwerer Gustav «Дора»</b>{' '}
+                    <span style={{ opacity: 0.85, fontSize: 12 }}>
+                      — {profile.role === 'owner' ? 'Владелец' : formatDoraStatusRu(profile.doraAccess, profile.doraExpiresAtMs)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="account-chip-btn admin"
+                    style={{ borderColor: '#ffd27a', color: '#ffd27a' }}
+                    onClick={() => {
+                      onClose();
+                      window.dispatchEvent(new CustomEvent('ironsky:spawn-dora'));
+                    }}
+                    data-testid="btn-deploy-dora"
+                  >
+                    Schwerer Gustav
+                  </button>
+                </div>
+              )}
               <form onSubmit={handleAdminCommand} className="mod-card">
                 <div className="mod-hint-ok">
                   {rank >= 13
@@ -1930,6 +2036,55 @@ export function ModerationCenterOverlay({
                     <b>{t('authTargetTanks', { n: targetSummary.ownedTanks.length })}</b>{' '}
                     {targetSummary.ownedTanks.join(', ')}
                   </div>
+                  {canManageDora(profile.role, profile.uid, OWNER_DEVELOPER_UID) && (
+                    <div
+                      className="mod-delete-bar"
+                      style={{
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        borderColor: 'rgba(255, 210, 122, 0.45)',
+                        background: 'rgba(84, 54, 14, 0.22)',
+                      }}
+                      data-testid="owner-dora-controls"
+                    >
+                      <div style={{ width: '100%', fontSize: 12, color: '#ffd27a' }}>
+                        <b>Schwerer Gustav «Дора»:</b>{' '}
+                        {formatDoraStatusRu(targetSummary.doraAccess, targetSummary.doraExpiresAtMs)}
+                      </div>
+                      <select
+                        value={doraDuration}
+                        onChange={(e) => setDoraDuration(e.target.value as DoraGrantDurationId)}
+                        disabled={busy}
+                        data-testid="select-dora-duration"
+                        style={{ maxWidth: 140 }}
+                      >
+                        {DORA_GRANT_DURATIONS.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.labelRu}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="mod-verify-btn"
+                        style={{ borderColor: '#ffd27a', color: '#ffd27a' }}
+                        onClick={() => handleGrantDora(targetSummary)}
+                        disabled={busy}
+                        data-testid="btn-grant-dora"
+                      >
+                        Выдать Schwerer Gustav
+                      </button>
+                      <button
+                        type="button"
+                        className="mod-delete-btn"
+                        onClick={() => handleRevokeDora(targetSummary)}
+                        disabled={busy}
+                        data-testid="btn-revoke-dora"
+                      >
+                        Изъять Schwerer Gustav
+                      </button>
+                    </div>
+                  )}
                   {(canForceVerifyEmail(
                     profile.role,
                     profile.uid,

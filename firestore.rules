@@ -250,6 +250,9 @@ service cloud.firestore {
         'ownedSkins',
         'equippedSkins',
         'beeQuestionAnswered',
+        'doraAccess',
+        'doraExpiresAt',
+        'doraGrantedBy',
         'stats',
         'settings',
         'createdAt',
@@ -294,6 +297,9 @@ service cloud.firestore {
         && (!('ownedSkins' in data) || (data.ownedSkins is list && data.ownedSkins.size() <= 100))
         && (!('equippedSkins' in data) || (data.equippedSkins is map && data.equippedSkins.keys().size() <= 40))
         && (!('beeQuestionAnswered' in data) || data.beeQuestionAnswered is bool)
+        && (!('doraAccess' in data) || data.doraAccess in ['none', 'temporary', 'permanent'])
+        && (!('doraExpiresAt' in data) || data.doraExpiresAt == null || data.doraExpiresAt is timestamp)
+        && (!('doraGrantedBy' in data) || (data.doraGrantedBy is string && data.doraGrantedBy.size() <= 128))
         && data.selectedTankId is string
         && data.selectedTankId.size() >= 1
         && data.selectedTankId.size() <= 40
@@ -659,6 +665,9 @@ service cloud.firestore {
         && !('mutedUntil' in incoming())
         && !('muteReason' in incoming())
         && !('mutedBy' in incoming())
+        && !('doraAccess' in incoming())
+        && !('doraExpiresAt' in incoming())
+        && !('doraGrantedBy' in incoming())
         && incoming().emailVerified == (request.auth.token.email_verified == true)
         && incoming().selectedTankId == 't55'
         && incoming().ownedTanks.size() == 1

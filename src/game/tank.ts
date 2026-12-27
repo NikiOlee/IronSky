@@ -52,6 +52,12 @@ import type { GameWorld, KnockedTreeEvent } from './world';
 import { getFuelBoxesForTank, getHullBoxesForTank, type Particles } from './ballistics';
 import { ROCK_MIN_IMPACT_SPEED, resolveRockCircleCollision } from './envCollision';
 import type { TankLodTier } from './visibility';
+import {
+  buildDoraModelRig,
+  clampDoraPositionToRail,
+  DORA_TANK_ID,
+  getDoraSpawnForMap,
+} from './dora';
 
 const DEG = Math.PI / 180;
 const wrapPi = (a: number) => {
@@ -1004,6 +1010,56 @@ export class Tank {
     this.tracks = [];
     this.wheels = [];
     this.flameMuzzle = null;
+
+    if (this.spec.id === DORA_TANK_ID) {
+      this.hullMat = new THREE.MeshStandardMaterial({
+        color: 0x3b4046,
+        roughness: 0.62,
+        metalness: 0.35,
+      });
+      this.turretGroup = new THREE.Group();
+      this.gunPivot = new THREE.Group();
+      this.barrelGroup = new THREE.Group();
+      this.muzzle = new THREE.Object3D();
+      this.mgMuzzle = this.muzzle;
+      buildDoraModelRig({
+        hullGroup: this.hullGroup,
+        turretGroup: this.turretGroup,
+        gunPivot: this.gunPivot,
+        barrelGroup: this.barrelGroup,
+        muzzle: this.muzzle,
+        shadowMeshes: this._shadowMeshes,
+      });
+      this.barrelGroup.add(this.muzzle);
+      this.gunPivot.add(this.barrelGroup);
+      this.turretGroup.add(this.gunPivot);
+      this.hullGroup.add(this.turretGroup);
+
+      this._lodBaseHex = 0x383d44;
+      this._lodMat = new THREE.MeshLambertMaterial({ color: this._lodBaseHex });
+      this._lodProxy = new THREE.Group();
+      const lodHull = new THREE.Mesh(new THREE.BoxGeometry(8.8, 3.6, 24.4), this._lodMat);
+      lodHull.position.set(0, 2.2, 0);
+      this._lodProxy.add(lodHull);
+      this._lodTurret = new THREE.Group();
+      this._lodTurret.position.set(0, 5.85, -0.8);
+      const lodTur = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.4, 8.8), this._lodMat);
+      this._lodTurret.add(lodTur);
+      this._lodGun = new THREE.Group();
+      const lodB = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.62, 1.0, 21.0, 8).rotateX(Math.PI * 0.5),
+        this._lodMat,
+      );
+      lodB.position.set(0, 0, 10.5);
+      this._lodGun.add(lodB);
+      this._lodTurret.add(this._lodGun);
+      this._lodProxy.add(this._lodTurret);
+      this._lodProxy.visible = false;
+      this.root.add(this._lodProxy);
+      this._lodTier = 'high';
+      this._castShadows = true;
+      return;
+    }
 
     if (isMaus) {
       // Panzerkampfwagen VIII "Maus": massive slab-sided Dunkelgrau hull with full side skirts, sloped glacis & rear boxy/curved turret
@@ -6350,6 +6406,7 @@ export class Tank {
   private _sampleGround(dt: number, snap: boolean): void {
     const x = this.root.position.x;
     const z = this.root.position.z;
+    const isDora = this.spec.id === DORA_TANK_ID;
     const isMaus = this.spec.id === 'maus';
     const isT62M = this.spec.id === 't62m';
     const isT72B3 = this.spec.id === 't72b3';
@@ -6379,7 +6436,9 @@ export class Tank {
     const isStrv103 = this.spec.id === 'strv103c';
     const isBmpt = this.spec.id === 'bmpt_terminator';
     const isVt12 = this.spec.id === 'vt1_2';
-    const L = isMaus
+    const L = isDora
+      ? 11.2
+      : isMaus
       ? 4.4
       : isWiesel
         ? 1.65
@@ -6422,7 +6481,7 @@ export class Tank {
                                 : isT90M
                                   ? 3.45
                                   : 3.2;
-    const W = isMaus ? 1.95 : isWiesel ? 0.92 : isOntos ? 1.24 : isVt12 ? 1.92 : isStrv103 ? 1.72 : isBmpt ? 1.8 : isM1A2Sep || isKf51 ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : isType10 ? 1.72 : 1.8;
+    const W = isDora ? 3.2 : isMaus ? 1.95 : isWiesel ? 0.92 : isOntos ? 1.24 : isVt12 ? 1.92 : isStrv103 ? 1.72 : isBmpt ? 1.8 : isM1A2Sep || isKf51 ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : isType10 ? 1.72 : 1.8;
     const pose = computeHullGroundPose(x, z, this.heading, L, W, this.world.heightAt);
     this.slope = pose.slope;
     this._crestFlex = pose.crestFlex;
@@ -6446,7 +6505,9 @@ export class Tank {
 
   private _applyPose(): void {
     const baseTurretY =
-      this.spec.id === 'maus'
+      this.spec.id === DORA_TANK_ID
+        ? 5.85
+        : this.spec.id === 'maus'
         ? 2.23
         : this.spec.id === 'pt_sau'
           ? 1.44
@@ -6511,7 +6572,12 @@ export class Tank {
       this._barrelLeftGroup.position.z = -0.58 * this._twinLeftRecoil * this._twinLeftRecoil;
       this._barrelRightGroup.position.z = -0.58 * this._twinRightRecoil * this._twinRightRecoil;
     } else {
-      this.barrelGroup.position.z = this.spec.id === 'katyusha' ? 0 : -0.55 * this.recoil * this.recoil;
+      this.barrelGroup.position.z =
+        this.spec.id === 'katyusha'
+          ? 0
+          : this.spec.id === DORA_TANK_ID
+            ? -1.45 * this.recoil * this.recoil
+            : -0.55 * this.recoil * this.recoil;
     }
     if (this._lodProxy && this._lodProxy.visible) {
       this._lodTurret.rotation.y = this.turretYaw;
@@ -6594,6 +6660,29 @@ export class Tank {
     this.speed = nv;
 
     const sAbs = Math.abs(this.speed);
+    const isDoraRail = this.spec.id === DORA_TANK_ID;
+    if (isDoraRail) {
+      this.yawRate = 0;
+      const fxR = Math.sin(this.heading);
+      const fzR = Math.cos(this.heading);
+      const pR = this.root.position;
+      pR.x += fxR * this.speed * dt;
+      pR.z += fzR * this.speed * dt;
+      const clamped = clampDoraPositionToRail(pR.x, pR.z, this.world.id);
+      pR.x = clamped.x;
+      pR.z = clamped.z;
+      this.heading = clamped.heading;
+      if (clamped.atLimit) {
+        this.speed = 0;
+      }
+      this._sampleGround(dt, false);
+      const sTargetR = -clamp(this.accel, -5, 5) * 0.0018;
+      const accR = -55 * (this._springX - sTargetR) - 10 * this._springV;
+      this._springV += accR * dt;
+      this._springX += this._springV * dt;
+      return;
+    }
+
     const speedNorm = Math.min(1, sAbs / Math.max(1, effectiveMaxSpeed));
     const maxRate = (38 * pivotBoost - (38 * pivotBoost - 22) * speedNorm) * DEG;
     const dirSign = sAbs < 1 ? 1 : Math.sign(this.speed);
@@ -7122,7 +7211,7 @@ export class Tank {
     metalMat: THREE.Material,
   ): void {
     // Skip non-standard boss/novelty hulls where extra generic boxes could clip custom shapes
-    if (this.spec.id === 'katyusha' || this.spec.id === 'maus') return;
+    if (this.spec.id === 'katyusha' || this.spec.id === 'maus' || this.spec.id === DORA_TANK_ID) return;
 
     const addPart = (
       geo: THREE.BufferGeometry,
@@ -7436,6 +7525,10 @@ export class Tank {
   }
 
   private _setBeeModelEnabled(enabled: boolean): void {
+    if (this.spec.id === DORA_TANK_ID) {
+      this._beeMode = false;
+      return;
+    }
     if (enabled === this._beeMode && (!enabled || this._beeRig)) return;
     this._beeMode = enabled;
     if (enabled) {
@@ -7830,7 +7923,13 @@ export class Tank {
     this._springV = 0;
     this._trackPhase = 0;
     this._crestFlex = 0;
-    this.root.position.set(x, 0, z);
+    if (this.spec.id === DORA_TANK_ID) {
+      const railSpawn = getDoraSpawnForMap(this.world.id);
+      this.heading = railSpawn.heading;
+      this.root.position.set(railSpawn.x, 0, railSpawn.z);
+    } else {
+      this.root.position.set(x, 0, z);
+    }
     this._sampleGround(0, true);
     if (this.tracks.length > 0) {
       updateTrackSuspensionAndFlex(this.tracks, this.wheels, {
@@ -8161,6 +8260,24 @@ export class Tank {
     }
     this.reloadTimer = reloadDur;
     this._lastReloadDuration = reloadDur;
+    if (this.spec.id === DORA_TANK_ID) {
+      return {
+        pos,
+        dir,
+        speed: this.stats.muzzleVelocity,
+        caliber: this.stats.caliber,
+        penetrationMm: 9999,
+        maxRange: this.stats.maxRange,
+        type: 'DORA_HE',
+        gunDamage: this.stats.gunDamage,
+        fixedDamage: this.stats.gunDamage,
+        ignoreArmor: true,
+        ignoreAps: true,
+        isHe: true,
+        splashDamage: this.stats.splashDamage ?? 1500,
+        splashRadius: this.stats.splashRadius ?? 32,
+      };
+    }
     const isHe = Boolean((this.stats.splashDamage ?? 0) > 0 && (this.stats.splashRadius ?? 0) > 0);
     return {
       pos,

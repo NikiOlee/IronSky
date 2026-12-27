@@ -190,6 +190,16 @@ export function canForceVerifyEmail(
   return true;
 }
 
+export function canManageDora(
+  actorRole: AccountRole,
+  actorUid: string,
+  ownerUid: string,
+): boolean {
+  if (actorRole !== 'owner') return false;
+  if (!ownerUid || actorUid !== ownerUid) return false;
+  return true;
+}
+
 export function canAccessModerationActions(role: AccountRole): boolean {
   return getRoleRank(role) >= 5;
 }

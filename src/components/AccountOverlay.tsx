@@ -955,7 +955,7 @@ export function AccountOverlay() {
   const mutedNow = isProfileMutedNow(profile);
   const canClaimOwner =
     profile.role === 'player' &&
-    profile.emailVerified &&
+    isEmailVerificationSatisfied(snap.user, profile) &&
     (snap.user?.uid === OWNER_DEVELOPER_UID || profile.uid === OWNER_DEVELOPER_UID);
 
   return (
@@ -1213,6 +1213,16 @@ export function AccountOverlay() {
                 >
                   {busy ? t('authActivating') : t('authBtnClaimOwner')}
                 </button>
+                {errorMsg && (
+                  <div className="auth-alert auth-alert-err" style={{ marginTop: 8 }}>
+                    {errorMsg}
+                  </div>
+                )}
+                {successMsg && (
+                  <div className="auth-alert auth-alert-ok" style={{ marginTop: 8 }}>
+                    {successMsg}
+                  </div>
+                )}
               </div>
             )}
 

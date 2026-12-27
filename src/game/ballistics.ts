@@ -533,11 +533,19 @@ const VT12_HULL_BOXES: HitBox[] = [
   { part: 'trackR', min: new THREE.Vector3(-2.3, 0.03, -3.45), max: new THREE.Vector3(-1.72, 1.0, 3.45) },
 ];
 const VT12_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-1.45, -0.22, -0.8), max: new THREE.Vector3(1.45, 0.54, 1.35) };
+const DORA_HULL_BOXES: HitBox[] = [
+  { part: 'hull', min: new THREE.Vector3(-4.5, 0.4, -12.4), max: new THREE.Vector3(4.5, 4.9, 12.4) },
+  { part: 'trackL', min: new THREE.Vector3(1.9, 0.0, -12.4), max: new THREE.Vector3(4.1, 1.9, 12.4) },
+  { part: 'trackR', min: new THREE.Vector3(-4.1, 0.0, -12.4), max: new THREE.Vector3(-1.9, 1.9, 12.4) },
+];
+const DORA_TURRET_BOX: HitBox = { part: 'turret', min: new THREE.Vector3(-2.8, -1.0, -7.2), max: new THREE.Vector3(2.8, 2.2, 6.4) };
 
 export function getHullBoxesForTank(id: string): HitBox[] {
   switch (id) {
     case 'maus':
       return MAUS_HULL_BOXES;
+    case 'schwerer_gustav':
+      return DORA_HULL_BOXES;
     case 'm60a3':
       return M60_HULL_BOXES;
     case 'leopard2a4':
@@ -607,6 +615,8 @@ function getTurretBoxForTank(id: string): HitBox {
   switch (id) {
     case 'maus':
       return MAUS_TURRET_BOX;
+    case 'schwerer_gustav':
+      return DORA_TURRET_BOX;
     case 'm60a3':
       return M60_TURRET_BOX;
     case 'leopard2a4':
@@ -2725,6 +2735,11 @@ export class BallisticsSystem {
     if (radius <= 0 || splashDmg <= 0) return;
     if (radius >= 4.5) {
       this._spawnShockwave(pt);
+    }
+    if (radius >= 20) {
+      this.fx.emit({ additive: true, x: pt.x, y: pt.y + 3.2, z: pt.z, life: 1.05, s0: 14, s1: 52, r: 1, g: 0.62, b: 0.18, a: 1 });
+      this.fx.emit({ additive: false, x: pt.x, y: pt.y + 2.5, z: pt.z, life: 2.2, s0: 12, s1: 42, r: 0.16, g: 0.14, b: 0.12, a: 0.85 });
+      audio.play('bigexplosion', pt, 1.6);
     }
     if (p.visualOnly) return;
 

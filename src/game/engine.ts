@@ -53,7 +53,13 @@ import { Minimap } from './minimap';
 import { GameConsole, type ConsoleGameAPI } from './console';
 import { createUI } from './ui';
 import { attachTouchControls } from './touchControls';
-import { getSelectedTankId, DEFAULT_TANK_ID } from './tanks';
+import { getSelectedTankId, setSelectedTankId, DEFAULT_TANK_ID } from './tanks';
+import {
+  buildDoraRailTrack,
+  disposeDoraRailTrack,
+  DORA_TANK_ID,
+  getDoraSpawnForMap,
+} from './dora';
 import {
   NET_ABILITY_COOLDOWN_TOLERANCE_SEC,
   RemoteTankRig,
@@ -128,7 +134,18 @@ import {
 import { recordPlayerDeath, recordPlayerHit, recordPlayerKill, recordPlayerShot } from './playerSkill';
 import { getMatchHistory, recordMatchHistory, summarizeMatchHistory } from './matchHistory';
 import { applyDocumentLanguage, getLanguage, getMapText, getModeText, t } from './i18n';
-import { getAccountSnapshot, recordMatchViaServer, subscribeAccount, claimTutorialRewardSilver, TUTORIAL_REWARD_SILVER } from '../firebase/accountStore';
+import {
+  canCurrentUserManageDora,
+  claimTutorialRewardSilver,
+  getAccountSnapshot,
+  getCurrentUserDoraStatusRu,
+  grantDoraAccessByNick,
+  hasCurrentUserDoraAccess,
+  recordMatchViaServer,
+  revokeDoraAccessByNick,
+  subscribeAccount,
+  TUTORIAL_REWARD_SILVER,
+} from '../firebase/accountStore';
 import { submitWeeklyLeaderboardMatch } from '../firebase/leaderboardStore';
 import {
   consumeFirstWinBonus,
@@ -281,6 +298,25 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   let currentMap = 'hills';
   let world: GameWorld = createWorld(scene);
   setMap(world);
+  let doraRailsGroup: THREE.Group | null = null;
+  function syncDoraRails() {
+    if (doraRailsGroup) {
+      scene.remove(doraRailsGroup);
+      disposeDoraRailTrack(doraRailsGroup);
+      doraRailsGroup = null;
+    }
+    doraRailsGroup = buildDoraRailTrack(world, currentMap);
+    scene.add(doraRailsGroup);
+  }
+  syncDoraRails();
+
+  function getEffectiveSelectedTankId(): string {
+    const sel = getSelectedTankId();
+    if (sel === DORA_TANK_ID && !hasCurrentUserDoraAccess()) {
+      return DEFAULT_TANK_ID;
+    }
+    return sel;
+  }
 
   const tank = new Tank(scene, world, {
     x: world.spawnPlayer.x,
@@ -288,7 +324,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     heading: 0,
     team: 'A',
     name: t('sbPlayerSelf', { name: 'Т-55' }),
-    specId: getSelectedTankId(),
+    specId: getEffectiveSelectedTankId(),
   });
   tank.isPlayer = true;
 
@@ -300,7 +336,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     x: 0,
     z: 0,
     heading: 0,
-    specId: getSelectedTankId(),
+    specId: getEffectiveSelectedTankId() === DORA_TANK_ID ? DEFAULT_TANK_ID : getEffectiveSelectedTankId(),
   });
   previewTank.setDetailLevel('high', !isSoftwareGl);
 
@@ -315,7 +351,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     x: 0,
     z: 0,
     heading: 0.22,
-    specId: getSelectedTankId(),
+    specId: getEffectiveSelectedTankId() === DORA_TANK_ID ? DEFAULT_TANK_ID : getEffectiveSelectedTankId(),
   });
   menuTank.setDetailLevel('high', !isSoftwareGl);
   menuTank.turretYaw = 0.28;
@@ -1201,8 +1237,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   }
 
   function syncMenuTank(tankId: string) {
-    menuTank.reset(0, 0, 0.22, tankId);
-    applyEquippedCamo(menuTank, tankId);
+    const safeId = tankId === DORA_TANK_ID ? DEFAULT_TANK_ID : tankId;
+    menuTank.reset(0, 0, 0.22, safeId);
+    applyEquippedCamo(menuTank, safeId);
     menuTank.setDetailLevel('high', !isSoftwareGl);
     const lim = menuTank.spec.casemateTraverseRad;
     menuTank.turretYaw = lim
@@ -1214,7 +1251,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
 
   const onCamoChanged = () => {
     if (suppressCamoRefresh) return;
-    const sel = getSelectedTankId();
+    const sel = getEffectiveSelectedTankId();
     applyEquippedCamo(menuTank, sel);
     applyEquippedCamo(previewTank, previewTank.spec.id);
     applyEquippedCamo(tank, tank.spec.id);
@@ -1313,6 +1350,40 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       refreshingExternalUi = false;
     }
   };
+  function spawnDoraInBattle(): { ok: boolean; message: string } {
+    if (!hasCurrentUserDoraAccess()) {
+      return { ok: false, message: 'Нет доступа к Schwerer Gustav.' };
+    }
+    setSelectedTankId(DORA_TANK_ID);
+    const sp = getDoraSpawnForMap(currentMap);
+    tank.reset(sp.x, sp.z, sp.heading, DORA_TANK_ID);
+    tank.root.position.set(sp.x, world.heightAt(sp.x, sp.z), sp.z);
+    tank.heading = sp.heading;
+    tank.turretYaw = -Math.PI * 0.5;
+    tank.gunElev = 0.12;
+    tank.speed = 0;
+    tank.name = netActive && netLocalNickname ? netLocalNickname : 'Schwerer Gustav «Дора»';
+    aim.yaw = sp.heading - Math.PI * 0.5;
+    cam.yaw = aim.yaw;
+    camDist = Math.max(camDist, 30);
+    artyAlt = Math.max(artyAlt, 145);
+    playerDeadT = 0;
+    deadEl.style.display = 'none';
+    spectating = false;
+    spectateTarget = null;
+    $('mv').textContent = String(tank.stats.muzzleVelocity);
+    if (state === 'menu' || hangarOpen) {
+      startPlay(false);
+    }
+    showMsg('SCHWERER GUSTAV «ДОРА» РАЗВЁРНУТА НА РЕЛЬСАХ', '#ffd27a');
+    return {
+      ok: true,
+      message: `Schwerer Gustav развёрнута на скрытых рельсах карты "${currentMap}" (${Math.round(sp.x)}, ${Math.round(sp.z)}).`,
+    };
+  }
+  const onSpawnDoraEvent = () => {
+    spawnDoraInBattle();
+  };
   window.addEventListener('ironsky:camo-changed', onCamoChanged);
   window.addEventListener('ironsky:skins-changed', onCamoChanged);
   window.addEventListener('ironsky:cosmetics-changed', onCamoChanged);
@@ -1324,6 +1395,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   window.addEventListener('ironsky:decal-place-clear', onDecalPlaceClear);
   window.addEventListener('ironsky:silver-changed', onExternalSilverChanged);
   window.addEventListener('ironsky:retention-changed', onExternalSilverChanged);
+  window.addEventListener('ironsky:spawn-dora', onSpawnDoraEvent);
 
   function applyMapLook() {
     world.createEnvironment(renderer);
@@ -1355,6 +1427,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       boss.tank.world = world;
     }
     old.dispose();
+    syncDoraRails();
     if (state !== 'menu' || hangarOpen) applyMapLook();
     else applyMenuShowcaseLook();
     applyGraphics();
@@ -1367,8 +1440,15 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     spectateIdx = 0;
     $('spectatorBar').classList.add('hidden');
     hudCache.specVisible = false;
-    tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, getSelectedTankId());
-    applyEquippedCamo(tank, tank.spec.id);
+    const effTankId = getEffectiveSelectedTankId();
+    tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, effTankId);
+    if (effTankId === DORA_TANK_ID) {
+      const sp = getDoraSpawnForMap(currentMap);
+      tank.root.position.set(sp.x, world.heightAt(sp.x, sp.z), sp.z);
+      tank.heading = sp.heading;
+    } else {
+      applyEquippedCamo(tank, tank.spec.id);
+    }
     for (const b of bots) b.respawn();
     if (boss) boss.respawn();
     minimap.setWorld(world);
@@ -1529,7 +1609,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
 
   function startRound(isFirstRound: boolean) {
     const activeMode = getModeDef(currentModeId);
-    const chosenTankId = netTankIdOverride || getSelectedTankId();
+    const chosenTankId = netTankIdOverride || getEffectiveSelectedTankId();
     ballistics.clear();
     pendingArtilleryBursts.length = 0;
     pendingOntosSalvos.length = 0;
@@ -1548,8 +1628,15 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       : (tank.team === 'A' ? world.spawnPlayer : world.spawnB(0));
     const h0 = playerSpawn.heading || 0;
     tank.reset(playerSpawn.x, playerSpawn.z, h0, chosenTankId);
-    applyEquippedCamo(tank, chosenTankId);
-    tank.name = netActive && netLocalNickname ? netLocalNickname : getPlayerTankDisplayName();
+    if (chosenTankId === DORA_TANK_ID) {
+      const sp = getDoraSpawnForMap(currentMap);
+      tank.root.position.set(sp.x, world.heightAt(sp.x, sp.z), sp.z);
+      tank.heading = sp.heading;
+      camDist = Math.max(camDist, 30);
+    } else {
+      applyEquippedCamo(tank, chosenTankId);
+    }
+    tank.name = netActive && netLocalNickname ? netLocalNickname : chosenTankId === DORA_TANK_ID ? 'Schwerer Gustav «Дора»' : getPlayerTankDisplayName();
     if (isFirstRound) {
       tank.matchKills = 0;
       tank.matchDeaths = 0;
@@ -1777,6 +1864,12 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     allowCheats: () => getModeDef(currentModeId).allowCheats,
     enforceCheatsOff,
     syncMarkers,
+    canManageDora: () => canCurrentUserManageDora(),
+    hasDoraAccess: () => hasCurrentUserDoraAccess(),
+    spawnDora: () => spawnDoraInBattle(),
+    grantDora: (nick: string, duration: string) => grantDoraAccessByNick(nick, duration),
+    revokeDora: (nick: string) => revokeDoraAccessByNick(nick),
+    getDoraStatus: () => getCurrentUserDoraStatusRu(),
   };
   const gcon = new GameConsole($('console'), game);
 
@@ -1968,7 +2061,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       ballistics.clear();
       smokeClouds.length = 0;
       clearGalixGrenades();
-      tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, getSelectedTankId());
+      tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, getEffectiveSelectedTankId());
       applyEquippedCamo(tank, tank.spec.id);
       tank.name = getPlayerTankDisplayName();
       const activeMode = getModeDef(currentModeId);
@@ -2010,7 +2103,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
         selectedMap = restoreMapId;
       }
       applyModeSelection(currentModeId);
-      tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, getSelectedTankId());
+      tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, getEffectiveSelectedTankId());
       applyEquippedCamo(tank, tank.spec.id);
       tank.name = getPlayerTankDisplayName();
     }
@@ -2034,7 +2127,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     tank.root.visible = true;
     camera.fov = camera.aspect < 0.85 ? 58 : 48;
     camera.updateProjectionMatrix();
-    syncMenuTank(getSelectedTankId());
+    syncMenuTank(getEffectiveSelectedTankId());
     applyMenuShowcaseLook();
     applyGraphics();
     menuCamera(0);
@@ -2435,7 +2528,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     netActive = false;
     document.body.dataset.net = '0';
     tank.team = 'A';
-    tutorialSession = createTutorialSession('standard', getSelectedTankId());
+    tutorialSession = createTutorialSession('standard', getEffectiveSelectedTankId() === DORA_TANK_ID ? DEFAULT_TANK_ID : getEffectiveSelectedTankId());
     tutCollapsed = false;
     tutCardCacheKey = '';
     tutTypeSourceKey = '';
@@ -2791,8 +2884,10 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       document.body.style.cursor = '';
       if (open) {
         menuAngle = 0.52;
-        previewTank.reset(0, 0, 0, getSelectedTankId());
-        applyEquippedCamo(previewTank, getSelectedTankId());
+        const effId = getEffectiveSelectedTankId();
+        const hangarId = effId === DORA_TANK_ID ? DEFAULT_TANK_ID : effId;
+        previewTank.reset(0, 0, 0, hangarId);
+        applyEquippedCamo(previewTank, hangarId);
         previewTank.setDetailLevel('high', !isSoftwareGl);
         previewTank.turretYaw = clampShowcaseYaw(previewTank, Math.sin(menuAngle * 0.55) * 0.24);
         if (previewTank.spec.id === 'katyusha') previewTank.gunElev = 0.34;
@@ -2804,11 +2899,12 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
           render();
         }
       } else {
-        syncMenuTank(getSelectedTankId());
+        const effId = getEffectiveSelectedTankId();
+        syncMenuTank(effId);
         if (!battleStarted) {
-          tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, getSelectedTankId());
-          applyEquippedCamo(tank, getSelectedTankId());
-          tank.name = getPlayerTankDisplayName();
+          tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, effId);
+          if (effId !== DORA_TANK_ID) applyEquippedCamo(tank, effId);
+          tank.name = effId === DORA_TANK_ID ? 'Schwerer Gustav «Дора»' : getPlayerTankDisplayName();
         }
         if (engineReady && state === 'menu') {
           applyMenuShowcaseLook();
@@ -3292,6 +3388,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       maxRange: number;
       type: string;
       gunDamage?: number;
+      fixedDamage?: number;
+      ignoreArmor?: boolean;
+      ignoreAps?: boolean;
       isHe?: boolean;
       splashDamage?: number;
       splashRadius?: number;
@@ -3330,6 +3429,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       maxRange: Math.max(shotSpec.maxRange * 1.65, 2200),
       type: shotSpec.type,
       gunDamage: shotSpec.gunDamage,
+      fixedDamage: shotSpec.fixedDamage,
+      ignoreArmor: shotSpec.ignoreArmor,
+      ignoreAps: shotSpec.ignoreAps,
       isHe: shotSpec.isHe ?? false,
       splashDamage: shotSpec.splashDamage ?? 0,
       splashRadius: shotSpec.splashRadius ?? 0,
@@ -3753,7 +3855,8 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
           audio.ui('click');
           stopDecalPlacement(false);
           applyEquippedCamo(previewTank, previewTank.spec.id);
-          applyEquippedCamo(menuTank, getSelectedTankId());
+          const safeMenuId = getEffectiveSelectedTankId() === DORA_TANK_ID ? DEFAULT_TANK_ID : getEffectiveSelectedTankId();
+          applyEquippedCamo(menuTank, safeMenuId);
           applyEquippedCamo(tank, tank.spec.id);
           window.dispatchEvent(new CustomEvent('ironsky:decal-place-done', { detail: { canceled: false, placement: hit } }));
           if (engineReady) render();
@@ -3784,7 +3887,11 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       artyAlt = clamp(artyAlt * (dir > 0 ? 1.12 : 0.89), minH, maxH);
       return;
     }
-    if (mode === 'third') camDist = clamp(camDist * (dir > 0 ? 1.1 : 0.9), 7, 32);
+    if (mode === 'third') {
+      const maxZoom = tank.spec.id === DORA_TANK_ID ? 68 : 32;
+      const minZoom = tank.spec.id === DORA_TANK_ID ? 18 : 7;
+      camDist = clamp(camDist * (dir > 0 ? 1.1 : 0.9), minZoom, maxZoom);
+    }
     else {
       const n = (mode === 'sniper' ? SNIPER_FOV : BINOC_FOV).length;
       zoomIdx = clamp(zoomIdx + (dir < 0 ? 1 : -1), 0, n - 1);
@@ -4121,10 +4228,12 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       if (camOrigin.y < gy) camOrigin.y = gy;
       tank.root.visible = true;
     } else if (activeCamMode === 'third') {
+      const isDora = tank.spec.id === DORA_TANK_ID;
+      const effDist = isDora ? Math.max(camDist, 28) : camDist;
       _pos.copy(tank.root.position);
-      _pos.y += 2.8;
-      camOrigin.copy(_pos).addScaledVector(_dir, -camDist);
-      camOrigin.y += 1.4;
+      _pos.y += isDora ? 6.2 : 2.8;
+      camOrigin.copy(_pos).addScaledVector(_dir, -effDist);
+      camOrigin.y += isDora ? 4.4 : 1.4;
       const gy = world.heightAt(camOrigin.x, camOrigin.z) + 1.5;
       if (camOrigin.y < gy) camOrigin.y = gy;
       tank.root.visible = true;
@@ -6331,20 +6440,21 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   let lastAccountTankId: string | null = null;
   const unsubAccount = subscribeAccount((accSnap) => {
     if ((accSnap.status === 'authenticated' && accSnap.profile) || accSnap.status === 'guest') {
-      const nextSelected = getSelectedTankId();
-      tank.name = getPlayerTankDisplayName();
+      const nextSelected = getEffectiveSelectedTankId();
+      tank.name = nextSelected === DORA_TANK_ID ? 'Schwerer Gustav «Дора»' : getPlayerTankDisplayName();
       ui.refreshSilver();
       ui.syncAuthUi();
       if (!battleStarted && lastAccountTankId !== nextSelected) {
         lastAccountTankId = nextSelected;
         syncMenuTank(nextSelected);
         tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, nextSelected);
-        applyEquippedCamo(tank, nextSelected);
-        tank.name = getPlayerTankDisplayName();
+        if (nextSelected !== DORA_TANK_ID) applyEquippedCamo(tank, nextSelected);
+        tank.name = nextSelected === DORA_TANK_ID ? 'Schwerer Gustav «Дора»' : getPlayerTankDisplayName();
         if (hangarOpen) {
+          const safeNext = nextSelected === DORA_TANK_ID ? DEFAULT_TANK_ID : nextSelected;
           const targetPreview =
-            ui.currentScreen === 'hangar' ? ui.getInspectedTankId() || nextSelected : nextSelected;
-          if (previewTank.spec.id !== targetPreview) {
+            ui.currentScreen === 'hangar' ? ui.getInspectedTankId() || safeNext : safeNext;
+          if (previewTank.spec.id !== targetPreview && targetPreview !== DORA_TANK_ID) {
             previewTank.reset(0, 0, 0, targetPreview);
             applyEquippedCamo(previewTank, targetPreview);
             previewTank.setDetailLevel('high', !isSoftwareGl);
@@ -6590,7 +6700,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     }
     syncTeamRoster(getModeDef(restorePrevMode));
     battleStarted = restorePrevStarted;
-    tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, getSelectedTankId());
+    tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, 0, getEffectiveSelectedTankId());
     applyEquippedCamo(tank, tank.spec.id);
     for (const b of bots) b.respawn();
 
@@ -6609,7 +6719,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       document.body.classList.remove('play', 'bombardment-active', 'thermal-active', 'cutscene-active');
       document.body.classList.add('menu');
       document.body.dataset.state = 'title';
-      syncMenuTank(getSelectedTankId());
+      syncMenuTank(getEffectiveSelectedTankId());
       applyMenuShowcaseLook();
       camera.fov = camera.aspect < 0.85 ? 58 : 48;
       camera.updateProjectionMatrix();
@@ -7422,9 +7532,15 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
             const spawnTankId =
               currentModeId === 'tutorial_range' && tutorialSession && curStep
                 ? resolveStepVehicle(curStep, tutorialSession.originTankId, tutorialSession.flags)
-                : netTankIdOverride || getSelectedTankId();
+                : netTankIdOverride || getEffectiveSelectedTankId();
             tank.reset(respawnAt.x, respawnAt.z, rh, spawnTankId);
-            applyEquippedCamo(tank, spawnTankId);
+            if (spawnTankId === DORA_TANK_ID) {
+              const sp = getDoraSpawnForMap(currentMap);
+              tank.root.position.set(sp.x, world.heightAt(sp.x, sp.z), sp.z);
+              tank.heading = sp.heading;
+            } else {
+              applyEquippedCamo(tank, spawnTankId);
+            }
             aim.yaw = rh;
             aim.elev = 0;
             mgAim.yaw = rh;
@@ -8009,7 +8125,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     if (state !== 'menu') toMenu();
     const resolved = resolveMapAndModeOnMapChange(currentMap, prevMode, DEFAULT_MODE_ID);
     applyModeSelection(resolved.modeId);
-    tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, world.spawnPlayer.heading || 0, getSelectedTankId());
+    tank.reset(world.spawnPlayer.x, world.spawnPlayer.z, world.spawnPlayer.heading || 0, getEffectiveSelectedTankId());
     applyEquippedCamo(tank, tank.spec.id);
     tank.name = getPlayerTankDisplayName();
     rebuildTankLists();
@@ -8141,7 +8257,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     if (!netActive) return;
     if (s.alive && !tank.alive) {
       const sh = s.heading || 0;
-      tank.reset(s.x, s.z, sh, netTankIdOverride || getSelectedTankId());
+      tank.reset(s.x, s.z, sh, netTankIdOverride || getEffectiveSelectedTankId());
       applyEquippedCamo(tank, tank.spec.id);
       playerDeadT = 0;
       netRespawnRequested = false;
@@ -8883,6 +8999,12 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     window.removeEventListener('ironsky:decal-place-clear', onDecalPlaceClear);
     window.removeEventListener('ironsky:silver-changed', onExternalSilverChanged);
     window.removeEventListener('ironsky:retention-changed', onExternalSilverChanged);
+    window.removeEventListener('ironsky:spawn-dora', onSpawnDoraEvent);
+    if (doraRailsGroup) {
+      scene.remove(doraRailsGroup);
+      disposeDoraRailTrack(doraRailsGroup);
+      doraRailsGroup = null;
+    }
     document.body.classList.remove('winter-mode', 'decal-placing');
     world.dispose();
     composer?.dispose();

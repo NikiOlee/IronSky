@@ -26,6 +26,12 @@ export interface ConsoleGameAPI {
   allowCheats: () => boolean;
   enforceCheatsOff: () => void;
   syncMarkers?: () => void;
+  canManageDora?: () => boolean;
+  hasDoraAccess?: () => boolean;
+  spawnDora?: () => { ok: boolean; message: string };
+  grantDora?: (nick: string, duration: string) => Promise<{ ok: boolean; message: string }>;
+  revokeDora?: (nick: string) => Promise<{ ok: boolean; message: string }>;
+  getDoraStatus?: () => string;
 }
 
 export class GameConsole {
@@ -111,6 +117,26 @@ export class GameConsole {
       this.err(`Неизвестная команда: ${cmd}. Введите help.`);
       return;
     }
+    if (key === 'dora') {
+      const sub = (a[0] || '').toLowerCase();
+      const canManage = Boolean(this.game.canManageDora?.());
+      const hasAccess = Boolean(this.game.hasDoraAccess?.());
+      if (sub === 'grant' || sub === 'revoke') {
+        if (!canManage) {
+          this.err(`Неизвестная команда: ${cmd}. Введите help.`);
+          return;
+        }
+      } else if (!canManage && !hasAccess) {
+        this.err(`Неизвестная команда: ${cmd}. Введите help.`);
+        return;
+      }
+      try {
+        fn.call(this, a);
+      } catch (e) {
+        this.err('Ошибка: ' + (e as Error).message);
+      }
+      return;
+    }
     const allowCheats = this.game.allowCheats();
     if (!allowCheats) {
       this.game.enforceCheatsOff();
@@ -145,7 +171,7 @@ export class GameConsole {
 
     return {
       help() {
-        [
+        const lines = [
           '=== Настройки и интерфейс ===',
           'help — список команд          clear — очистить консоль',
           'fov <40-100>   sens <0.1-4>   invert <on|off>',
@@ -159,7 +185,14 @@ export class GameConsole {
           'spawn <enemy|ally> [n]   removebots <enemy|ally|all>   tp <x> <z>',
           'hit <tracks|gun|fuel|crit> [me|enemies|allies]   ai <on|off>   timescale <0.1-3>',
           'highlight [on|off]   (enemymarkers / markers / esp) — подсветка и метки врагов',
-        ].forEach((l) => this.print(l, '#d6d3bd'));
+        ];
+        if (g.canManageDora?.()) {
+          lines.push('=== Команды Владельца ===');
+          lines.push('dora [spawn|status] — развернуть Schwerer Gustav на скрытых рельсах');
+          lines.push('dora grant <ник> [15m|1h|24h|7d|perm] — выдать доступ к Schwerer Gustav');
+          lines.push('dora revoke <ник> — изъять доступ к Schwerer Gustav');
+        }
+        lines.forEach((l) => this.print(l, '#d6d3bd'));
       },
       sv_cheats(a) {
         const runtime: CheatRuntimeState = {
@@ -371,6 +404,56 @@ export class GameConsole {
       },
       echo(a) {
         this.print(a.join(' '));
+      },
+      dora(a) {
+        const sub = (a[0] || 'spawn').toLowerCase();
+        if (sub === 'grant') {
+          if (!g.canManageDora?.() || !g.grantDora) {
+            this.err('Неизвестная команда: dora. Введите help.');
+            return;
+          }
+          const nick = a[1];
+          const dur = (a[2] || 'perm').toLowerCase();
+          if (!nick) {
+            this.err('dora grant <ник> [15m|1h|24h|7d|perm]');
+            return;
+          }
+          this.print(`Выдача Schwerer Gustav для ${nick}...`, '#9fd0ff');
+          void g.grantDora(nick, dur).then((res) => {
+            if (res.ok) this.ok(res.message);
+            else this.err(res.message);
+          });
+          return;
+        }
+        if (sub === 'revoke') {
+          if (!g.canManageDora?.() || !g.revokeDora) {
+            this.err('Неизвестная команда: dora. Введите help.');
+            return;
+          }
+          const nick = a[1];
+          if (!nick) {
+            this.err('dora revoke <ник>');
+            return;
+          }
+          this.print(`Изъятие Schwerer Gustav у ${nick}...`, '#9fd0ff');
+          void g.revokeDora(nick).then((res) => {
+            if (res.ok) this.ok(res.message);
+            else this.err(res.message);
+          });
+          return;
+        }
+        if (sub === 'status') {
+          const st = g.getDoraStatus?.() || 'Нет доступа';
+          this.ok(`Schwerer Gustav: ${st}`);
+          return;
+        }
+        if (!g.spawnDora) {
+          this.err('Недоступно в этом режиме.');
+          return;
+        }
+        const res = g.spawnDora();
+        if (res.ok) this.ok(res.message);
+        else this.err(res.message);
       },
     };
   }

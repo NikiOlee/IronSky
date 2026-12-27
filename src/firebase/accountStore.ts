@@ -98,12 +98,20 @@ import {
   TANK_CATALOG,
 } from '../game/tanks';
 import {
+  DORA_GRANT_DURATIONS,
+  formatDoraStatusRu,
+  isDoraAccessActive,
+  type DoraAccessMode,
+  type DoraGrantDurationId,
+} from '../game/dora';
+import {
   ALL_ROLES,
   canAssignRole,
   canBanTarget,
   canDeleteAccount,
   canForceVerifyEmail,
   canGrantEconomyTo,
+  canManageDora,
   canMuteTarget,
   canViewAllPlayers,
   DEPUTY_PLAYER_REASON_CATEGORIES,
@@ -176,6 +184,9 @@ export interface PlayerProfile {
   ownedSkins: string[];
   equippedSkins: Record<string, string>;
   beeQuestionAnswered: boolean;
+  doraAccess?: DoraAccessMode;
+  doraExpiresAtMs?: number;
+  doraGrantedBy?: string;
   stats: PlayerStats;
   settings?: Partial<GameSettings>;
 }
@@ -200,6 +211,8 @@ export interface AdminTargetSummary {
   muteReason: string;
   emailVerified: boolean;
   ownedTanks: string[];
+  doraAccess?: DoraAccessMode;
+  doraExpiresAtMs?: number;
   stats: PlayerStats;
   lastIp?: string;
   maskedIp?: string;
@@ -595,6 +608,12 @@ function normalizeProfileData(uid: string, raw: Record<string, unknown>): Player
     ownedSkins,
     equippedSkins,
     beeQuestionAnswered: raw.beeQuestionAnswered === true,
+    doraAccess:
+      raw.doraAccess === 'temporary' || raw.doraAccess === 'permanent'
+        ? raw.doraAccess
+        : 'none',
+    doraExpiresAtMs: parseOptionalMs(raw.doraExpiresAt),
+    doraGrantedBy: typeof raw.doraGrantedBy === 'string' ? raw.doraGrantedBy : '',
     stats: {
       shots: Math.max(0, Math.floor(Number(rawStats.shots) || 0)),
       hits: Math.max(0, Math.floor(Number(rawStats.hits) || 0)),
@@ -1687,19 +1706,39 @@ export async function claimInitialOwner(): Promise<{ role: AccountRole; nickname
   if (user.uid !== OWNER_DEVELOPER_UID) {
     throw new Error(t('storeErrOwnerEmailOnly'));
   }
-  if (!user.emailVerified || !currentProfile.emailVerified) {
+
+  await user.reload().catch(() => undefined);
+  if (!user.emailVerified) {
     throw new Error(t('storeErrVerifyFirst'));
   }
 
   await user.getIdToken(true);
 
   const bootRef = doc(db, 'system', 'adminBootstrap');
-  const bootSnap = await getDoc(bootRef);
-  if (bootSnap.exists() && bootSnap.data()?.ownerClaimed === true) {
-    throw new Error(t('storeErrOwnerClaimed'));
+  const rosterRef = doc(db, 'system', 'adminRoster');
+  const nowMs = Date.now();
+
+  let existingEntries: AdminListEntry[] = [];
+  try {
+    const rosterSnap = await getDoc(rosterRef);
+    if (rosterSnap.exists()) {
+      existingEntries = normalizeRosterEntries(rosterSnap.data()?.entries);
+    }
+  } catch {
+    existingEntries = [];
   }
 
-  const nowMs = Date.now();
+  const nextEntries: AdminListEntry[] = [
+    {
+      uid: user.uid,
+      nickname: currentProfile.nickname,
+      role: 'owner' as const,
+      assignedBy: 'system-bootstrap',
+      assignedAtMs: nowMs,
+    },
+    ...existingEntries.filter((entry) => entry.uid !== user.uid),
+  ].slice(0, 50);
+
   const batch = writeBatch(db);
   batch.set(bootRef, {
     ownerClaimed: true,
@@ -1715,18 +1754,11 @@ export async function claimInitialOwner(): Promise<{ role: AccountRole; nickname
   });
   batch.update(doc(db, 'users', user.uid), {
     role: 'owner',
+    emailVerified: true,
     updatedAt: serverTimestamp(),
   });
-  batch.set(doc(db, 'system', 'adminRoster'), {
-    entries: [
-      {
-        uid: user.uid,
-        nickname: currentProfile.nickname,
-        role: 'owner',
-        assignedBy: 'system-bootstrap',
-        assignedAtMs: nowMs,
-      },
-    ],
+  batch.set(rosterRef, {
+    entries: nextEntries,
     updatedAt: serverTimestamp(),
   });
 
@@ -1799,6 +1831,8 @@ export async function fetchAllPlayers(maxCount = 100): Promise<AdminTargetSummar
         muteReason: normalized.muteReason,
         emailVerified: normalized.emailVerified,
         ownedTanks: normalized.ownedTanks,
+        doraAccess: normalized.doraAccess,
+        doraExpiresAtMs: normalized.doraExpiresAtMs,
         stats: normalized.stats,
       };
     });
@@ -2074,6 +2108,8 @@ export async function runAdminCommand(payload: {
       muteReason: target.muteReason,
       emailVerified: target.emailVerified,
       ownedTanks: target.ownedTanks,
+      doraAccess: target.doraAccess,
+      doraExpiresAtMs: target.doraExpiresAtMs,
       stats: target.stats,
       lastIp: netInfo?.lastIp,
       maskedIp: netInfo?.maskedIp,
@@ -2773,5 +2809,234 @@ export async function answerBeeQuestionViaServer(respects: boolean): Promise<{
   };
 }
 
+export function canCurrentUserManageDora(): boolean {
+  if (currentStatus !== 'authenticated' || !currentUser || !currentProfile) return false;
+  return canManageDora(currentProfile.role, currentUser.uid, OWNER_DEVELOPER_UID);
+}
 
+export function hasCurrentUserDoraAccess(): boolean {
+  if (currentStatus !== 'authenticated' || !currentProfile) return false;
+  return isDoraAccessActive({
+    uid: currentUser?.uid || currentProfile.uid,
+    role: currentProfile.role,
+    doraAccess: currentProfile.doraAccess,
+    doraExpiresAtMs: currentProfile.doraExpiresAtMs,
+    ownerUid: OWNER_DEVELOPER_UID,
+  });
+}
 
+export function getCurrentUserDoraStatusRu(): string {
+  if (currentStatus !== 'authenticated' || !currentProfile) return 'Нет доступа';
+  if (currentProfile.role === 'owner' && (currentUser?.uid === OWNER_DEVELOPER_UID || currentProfile.uid === OWNER_DEVELOPER_UID)) {
+    return 'Владелец (постоянный доступ)';
+  }
+  return formatDoraStatusRu(currentProfile.doraAccess, currentProfile.doraExpiresAtMs);
+}
+
+function parseDoraDuration(raw: string): DoraGrantDurationId {
+  const k = raw.trim().toLowerCase();
+  if (k === '15m' || k === '1h' || k === '24h' || k === '7d' || k === 'perm') return k;
+  return 'perm';
+}
+
+export async function grantDoraAccess(params: {
+  targetUid: string;
+  duration: DoraGrantDurationId;
+  reason?: string;
+}): Promise<{
+  uid: string;
+  nickname: string;
+  doraAccess: DoraAccessMode;
+  doraExpiresAtMs: number;
+}> {
+  if (currentStatus !== 'authenticated' || !currentUser || !currentProfile) {
+    throw new Error(t('storeErrAuthReq'));
+  }
+  if (!canManageDora(currentProfile.role, currentUser.uid, OWNER_DEVELOPER_UID)) {
+    throw new Error('Только Владелец может выдавать Schwerer Gustav.');
+  }
+
+  const actorUser = currentUser;
+  const actorProfile = currentProfile;
+  await ensureVerifiedJwtClaim(actorUser);
+
+  const targetRef = doc(db, 'users', params.targetUid);
+  let targetSnap;
+  try {
+    targetSnap = await getDoc(targetRef);
+  } catch (err) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.GET, `users/${params.targetUid}`);
+    }
+    throw new Error(mapFirebaseErrorMessage(err));
+  }
+  if (!targetSnap.exists()) {
+    throw new Error(t('storeErrProfileMissing'));
+  }
+
+  const targetData = targetSnap.data() as Record<string, unknown>;
+  const targetRole = normalizeRole(targetData.role);
+  const rawNick =
+    typeof targetData.nickname === 'string' && targetData.nickname.trim()
+      ? targetData.nickname.trim()
+      : params.targetUid;
+  const targetNick = rawNick.slice(0, 20);
+
+  const durSpec = DORA_GRANT_DURATIONS.find((d) => d.id === params.duration) || DORA_GRANT_DURATIONS[4];
+  const isPerm = durSpec.ms === null;
+  const doraAccess: DoraAccessMode = isPerm ? 'permanent' : 'temporary';
+  const expiresAtMs = isPerm ? 0 : Date.now() + (durSpec.ms as number);
+  const expiresAtVal = isPerm ? null : Timestamp.fromMillis(expiresAtMs);
+
+  const rawReason = (params.reason || `Выдача Schwerer Gustav (${durSpec.labelRu})`).trim();
+  const safeReason = (rawReason.length >= 3 ? rawReason : 'Выдача Schwerer Gustav').slice(0, 300);
+
+  try {
+    const logRef = doc(collection(db, 'auditLogs'));
+    const batch = writeBatch(db);
+    batch.update(targetRef, {
+      doraAccess,
+      doraExpiresAt: expiresAtVal,
+      doraGrantedBy: actorUser.uid,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(logRef, {
+      id: logRef.id,
+      actorUid: actorUser.uid,
+      actorNick: actorProfile.nickname,
+      actorRole: 'owner',
+      targetUid: params.targetUid,
+      targetNick,
+      targetRole,
+      action: 'grant_dora',
+      reasonCategory: 'moderation',
+      reason: safeReason,
+      details: isPerm ? 'permanent' : durSpec.id,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${params.targetUid}`);
+    }
+    throw new Error(mapFirebaseErrorMessage(err));
+  }
+
+  return { uid: params.targetUid, nickname: rawNick, doraAccess, doraExpiresAtMs: expiresAtMs };
+}
+
+export async function revokeDoraAccess(params: {
+  targetUid: string;
+  reason?: string;
+}): Promise<{
+  uid: string;
+  nickname: string;
+}> {
+  if (currentStatus !== 'authenticated' || !currentUser || !currentProfile) {
+    throw new Error(t('storeErrAuthReq'));
+  }
+  if (!canManageDora(currentProfile.role, currentUser.uid, OWNER_DEVELOPER_UID)) {
+    throw new Error('Только Владелец может изымать Schwerer Gustav.');
+  }
+
+  const actorUser = currentUser;
+  const actorProfile = currentProfile;
+  await ensureVerifiedJwtClaim(actorUser);
+
+  const targetRef = doc(db, 'users', params.targetUid);
+  let targetSnap;
+  try {
+    targetSnap = await getDoc(targetRef);
+  } catch (err) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.GET, `users/${params.targetUid}`);
+    }
+    throw new Error(mapFirebaseErrorMessage(err));
+  }
+  if (!targetSnap.exists()) {
+    throw new Error(t('storeErrProfileMissing'));
+  }
+
+  const targetData = targetSnap.data() as Record<string, unknown>;
+  const targetRole = normalizeRole(targetData.role);
+  const rawNick =
+    typeof targetData.nickname === 'string' && targetData.nickname.trim()
+      ? targetData.nickname.trim()
+      : params.targetUid;
+  const targetNick = rawNick.slice(0, 20);
+
+  const rawReason = (params.reason || 'Изъятие доступа Schwerer Gustav').trim();
+  const safeReason = (rawReason.length >= 3 ? rawReason : 'Изъятие Schwerer Gustav').slice(0, 300);
+
+  try {
+    const logRef = doc(collection(db, 'auditLogs'));
+    const batch = writeBatch(db);
+    batch.update(targetRef, {
+      doraAccess: 'none',
+      doraExpiresAt: null,
+      doraGrantedBy: actorUser.uid,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(logRef, {
+      id: logRef.id,
+      actorUid: actorUser.uid,
+      actorNick: actorProfile.nickname,
+      actorRole: 'owner',
+      targetUid: params.targetUid,
+      targetNick,
+      targetRole,
+      action: 'revoke_dora',
+      reasonCategory: 'moderation',
+      reason: safeReason,
+      details: 'revoked',
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${params.targetUid}`);
+    }
+    throw new Error(mapFirebaseErrorMessage(err));
+  }
+
+  return { uid: params.targetUid, nickname: rawNick };
+}
+
+export async function grantDoraAccessByNick(
+  targetNickname: string,
+  durationRaw = 'perm',
+): Promise<{ ok: boolean; message: string }> {
+  try {
+    const nickCheck = validateNickname(targetNickname);
+    if (!nickCheck.ok) return { ok: false, message: nickCheck.error || 'Некорректный никнейм.' };
+    const nickLower = normalizeNickname(targetNickname);
+    const nickSnap = await getDoc(doc(db, 'nicknames', nickLower));
+    if (!nickSnap.exists()) return { ok: false, message: `Игрок "${targetNickname}" не найден.` };
+    const targetUid = String(nickSnap.data().uid || '');
+    if (!targetUid) return { ok: false, message: `Игрок "${targetNickname}" не найден.` };
+    const duration = parseDoraDuration(durationRaw);
+    const res = await grantDoraAccess({ targetUid, duration });
+    const label = DORA_GRANT_DURATIONS.find((d) => d.id === duration)?.labelRu || 'Навсегда';
+    return { ok: true, message: `Выдан Schwerer Gustav игроку ${res.nickname} (${label}).` };
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+}
+
+export async function revokeDoraAccessByNick(
+  targetNickname: string,
+): Promise<{ ok: boolean; message: string }> {
+  try {
+    const nickCheck = validateNickname(targetNickname);
+    if (!nickCheck.ok) return { ok: false, message: nickCheck.error || 'Некорректный никнейм.' };
+    const nickLower = normalizeNickname(targetNickname);
+    const nickSnap = await getDoc(doc(db, 'nicknames', nickLower));
+    if (!nickSnap.exists()) return { ok: false, message: `Игрок "${targetNickname}" не найден.` };
+    const targetUid = String(nickSnap.data().uid || '');
+    if (!targetUid) return { ok: false, message: `Игрок "${targetNickname}" не найден.` };
+    const res = await revokeDoraAccess({ targetUid });
+    return { ok: true, message: `Доступ к Schwerer Gustav изъят у ${res.nickname}.` };
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+}

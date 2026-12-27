@@ -1,6 +1,9 @@
 import type { MachineGunSpec } from './machineGun';
 import type { TrophyApsConfig } from './aps';
 import type { TankAbilitySpec } from './abilities';
+import { DORA_SPEC, DORA_TANK_ID } from './dora';
+
+export { DORA_SPEC, DORA_TANK_ID };
 
 const DEG = Math.PI / 180;
 const TANK_STORAGE_KEY = 'ironsky.selectedTank.v1';
@@ -2407,6 +2410,7 @@ export function getVehiclesByCategory(category: VehicleCategory): TankSpec[] {
 
 export function getTankSpec(id?: string | null): TankSpec {
   if (id === BOSS_TANK_ID) return MAUS_SPEC;
+  if (id === DORA_TANK_ID) return DORA_SPEC;
   if (id && TANK_CATALOG[id]) return TANK_CATALOG[id];
   return TANK_CATALOG[DEFAULT_TANK_ID];
 }
@@ -2423,7 +2427,7 @@ export function getSelectedTankId(): string {
     try {
       if (typeof localStorage !== 'undefined') {
         const saved = localStorage.getItem(TANK_STORAGE_KEY);
-        if (saved && TANK_CATALOG[saved]) {
+        if (saved && (TANK_CATALOG[saved] || saved === DORA_TANK_ID)) {
           memorySelectedTankId = saved;
           return saved;
         }
@@ -2436,7 +2440,7 @@ export function getSelectedTankId(): string {
 }
 
 export function setSelectedTankId(id: string): string {
-  const validId = TANK_CATALOG[id] ? id : DEFAULT_TANK_ID;
+  const validId = TANK_CATALOG[id] || id === DORA_TANK_ID ? id : DEFAULT_TANK_ID;
   memorySelectedTankId = validId;
   if (selectedTankPersistenceEnabled) {
     try {
