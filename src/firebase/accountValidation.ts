@@ -6,7 +6,7 @@ export const NICKNAME_REGEX = /^[a-zA-Z0-9а-яА-ЯёЁ_\-]{3,20}$/;
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const PASSWORD_MIN_LEN = 6;
 export const PASSWORD_MAX_LEN = 128;
-export const OWNER_DEVELOPER_UID = 'HIoxoK04rpRZkL7NLXwU1kzftMU2';
+export const OWNER_DEVELOPER_UID = 'DUtCvwKwE8WhNRzGHr6N9OnFne12';
 
 export interface ValidationResult {
   ok: boolean;

@@ -119,7 +119,7 @@ service cloud.firestore {
 
     function isSuperAdmin() {
       return isAuthEmailVerified()
-        && request.auth.uid == 'HIoxoK04rpRZkL7NLXwU1kzftMU2';
+        && request.auth.uid == 'DUtCvwKwE8WhNRzGHr6N9OnFne12';
     }
 
     function isBootstrappedOwnerAccount() {
