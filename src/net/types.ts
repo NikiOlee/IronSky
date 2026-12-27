@@ -162,6 +162,18 @@ export interface TankNetState {
   immobT?: number;
   /** Remaining gun barrel disable timer (seconds) from host authoritative state. */
   gunDownT?: number;
+  /** Replicated airborne state & hull orientation so hill jumps render smoothly across online peers. */
+  airborne?: boolean;
+  pitch?: number;
+  roll?: number;
+  /** Replicated horizontal speed/velocity snapshot for airborne motion & physical turret toss on death. */
+  speed?: number;
+  deathVx?: number;
+  deathVz?: number;
+  deathCrit?: boolean;
+  /** Which track side ruptured (-1 right / 1 left / 0 none) and local Z offset along track. */
+  trackRuptureSide?: -1 | 0 | 1;
+  trackRuptureZ?: number;
   /** Equipped visual skin ID replicated across online peers (including secret 'bee' model). */
   skinId?: string;
   /** Equipped 3D turret accessory ID replicated across online peers. */

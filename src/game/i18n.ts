@@ -608,6 +608,9 @@ const DICT_RU: TranslationDict = {
   setBotSkill: 'Меткость ботов',
   setBotSkillFixed: '1 (фикс.)',
   setBotSkillLockedNote: 'Настройка точности ботов доступна только в режиме «Тренировка».',
+  setPhysicsMode: 'Физика',
+  optPhysicsMax: 'Максимум',
+  optPhysicsMin: 'Минимум',
   setTouchGuide:
     '<div><b>Джойстик слева:</b> газ, задний ход и поворот корпуса.</div>' +
     '<div><b>Джойстик пулемёта справа:</b> зажмите для стрельбы и ведите палец для наведения камеры.</div>' +
@@ -2258,6 +2261,9 @@ const DICT_SR: TranslationDict = {
   setBotSkill: 'Preciznost botova',
   setBotSkillFixed: '1 (fiksno)',
   setBotSkillLockedNote: 'Podešavanje preciznosti botova je dostupno samo u režimu «Trening».',
+  setPhysicsMode: 'Fizika',
+  optPhysicsMax: 'Maksimum',
+  optPhysicsMin: 'Minimum',
   setTouchGuide:
     '<div><b>Džojstik levo:</b> gas, rikverc i okretanje tela.</div>' +
     '<div><b>Džojstik mitraljeza desno:</b> držite za paljbu i pomerajte prst za nišanjenje kamere.</div>' +
@@ -3908,6 +3914,9 @@ const DICT_EN: TranslationDict = {
   setBotSkill: 'Bot Accuracy',
   setBotSkillFixed: '1 (fixed)',
   setBotSkillLockedNote: 'Bot accuracy adjustment is only available in "Training" mode.',
+  setPhysicsMode: 'Physics',
+  optPhysicsMax: 'Maximum',
+  optPhysicsMin: 'Minimum',
   setTouchGuide:
     '<div><b>Left joystick:</b> throttle, reverse, and hull steering.</div>' +
     '<div><b>Right machine gun joystick:</b> hold to fire and drag to aim camera.</div>' +

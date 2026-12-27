@@ -1592,7 +1592,7 @@ export class BallisticsSystem {
           sparks(14, 18);
           smoke(5);
           t.hp -= r.damage;
-          t.immobilize(10);
+          t.immobilize(10, hit.lp.x >= 0 ? 1 : -1, hit.lp.z);
           audio.play('track', pt);
           if (t.hp <= 0 && t.alive) {
             destroyed = true;

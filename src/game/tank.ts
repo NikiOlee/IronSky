@@ -58,6 +58,7 @@ import {
   DORA_TANK_ID,
   getDoraSpawnForMap,
 } from './dora';
+import { settings } from './settings';
 
 const DEG = Math.PI / 180;
 const wrapPi = (a: number) => {
@@ -66,6 +67,57 @@ const wrapPi = (a: number) => {
   return a - Math.PI;
 };
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+const TANK_MASS_TONS: Record<string, number> = {
+  wiesel1a4: 2.8,
+  katyusha: 6.5,
+  m50ontos: 8.6,
+  marder_ii: 10.8,
+  archer: 15.2,
+  m109a6_paladin: 29,
+  pt_sau: 36,
+  t62m: 41.5,
+  gct_auf1: 42,
+  strv103c: 42.5,
+  ztz96a: 42.8,
+  vt1_2: 43.5,
+  type10: 44,
+  t72b3: 46,
+  su14_2: 48,
+  t90m: 48,
+  bmpt_terminator: 48,
+  koalitsiya_sv: 48,
+  k2: 55,
+  leopard2a4: 55,
+  t14armata: 55,
+  leclerc: 56,
+  m1a1: 57,
+  kf51panther: 59,
+  challenger2: 62.5,
+  m1a2sep: 63,
+  merkava4: 65,
+  leopard2a7v: 66.5,
+  m1a2sepv3: 66.8,
+  maus: 188,
+  [DORA_TANK_ID]: 1350,
+};
+
+export function getTankMassTons(specId: string): number {
+  return TANK_MASS_TONS[specId] ?? 45;
+}
+
+export interface TurretTossImpulse {
+  vx?: number;
+  vz?: number;
+  seed?: number;
+}
+
+// Reusable scratch math objects for zero-GC physics loops
+const _physQuatA = new THREE.Quaternion();
+const _physQuatB = new THREE.Quaternion();
+const _physVecA = new THREE.Vector3();
+const _physVecB = new THREE.Vector3();
+const _physMat4 = new THREE.Matrix4();
 
 export function stepTurretAngles(params: {
   alive: boolean;
@@ -589,9 +641,40 @@ export class Tank {
   private _turretLift = 0;
   private _turretVel = 0;
   private _wreckTilt = 0;
+  private _turretFlying = false;
+  private _turretSettled = false;
+  private _turretWPos = new THREE.Vector3();
+  private _turretWVel = new THREE.Vector3();
+  private _turretWQuat = new THREE.Quaternion();
+  private _turretAngVel = new THREE.Vector3();
+  private _turretSquash = 0;
+  private _turretHalfH = 0.52;
+  private _turretBaseY = 1.65;
+  private _turretBaseQuat = new THREE.Quaternion();
+  deathVx = 0;
+  deathVz = 0;
+  deathCrit = false;
   private _smokeAcc = 0;
   private _galixAnimT = 0;
   private _overdriveEmitAcc = 0;
+
+  // Airborne jump & gravity state
+  vy = 0;
+  airborne = false;
+  private _lastGroundY = 0;
+  private _lastGroundedVy = 0;
+  private _groundTargetY = 0;
+  private _hasGroundSample = false;
+
+  // Physical track rupture hanging strip state
+  trackRuptureSide: -1 | 0 | 1 = 0;
+  trackRuptureZ = 0;
+  private _ruptureGroup: THREE.Group | null = null;
+  private _ruptureLinks: THREE.Group[] = [];
+  private _ruptureAngles: number[] = [];
+  private _ruptureAngVels: number[] = [];
+  private _ruptureGapMesh: THREE.Mesh | null = null;
+  private _ruptureMat: THREE.MeshStandardMaterial | null = null;
 
   stats: TankSpec;
   heading: number;
@@ -599,8 +682,8 @@ export class Tank {
   yawRate = 0;
   accel = 0;
   slope = 0;
-  private _pitchUp = 0;
-  private _rollLeftUp = 0;
+  _pitchUp = 0;
+  _rollLeftUp = 0;
   private _springX = 0;
   private _springV = 0;
   private _trackPhase = 0;
@@ -6485,11 +6568,17 @@ export class Tank {
     const pose = computeHullGroundPose(x, z, this.heading, L, W, this.world.heightAt);
     this.slope = pose.slope;
     this._crestFlex = pose.crestFlex;
-    if (snap) {
+    this._groundTargetY = pose.targetY;
+    if (snap || !this._hasGroundSample) {
+      this._hasGroundSample = true;
+      this._lastGroundY = pose.targetY;
+      this._lastGroundedVy = 0;
+      this.airborne = false;
+      this.vy = 0;
       this._pitchUp = pose.pitchUp;
       this._rollLeftUp = pose.rollLeftUp;
       this.root.position.y = pose.targetY;
-    } else {
+    } else if (!this.airborne) {
       const k = Math.min(1, dt * 8);
       this._pitchUp += (pose.pitchUp - this._pitchUp) * k;
       this._rollLeftUp += (pose.rollLeftUp - this._rollLeftUp) * k;
@@ -6561,11 +6650,25 @@ export class Tank {
                                                       : this.spec.id === 'vt1_2'
                                                         ? 1.38
                                                         : 1.69;
+    this._turretBaseY = baseTurretY;
     this.root.rotation.set(-this._pitchUp, this.heading, this._rollLeftUp);
     this.hullGroup.rotation.x = this._springX + this._hydroTiltX;
-    this.turretGroup.rotation.y = this.turretYaw;
-    this.turretGroup.position.y = baseTurretY + this._turretLift;
-    this.turretGroup.rotation.z = this._wreckTilt;
+    if (this._turretFlying || this._turretSettled) {
+      // Transform world-space flying/settled turret pose cleanly back into hullGroup local space
+      this.root.updateMatrixWorld(true);
+      _physMat4.copy(this.hullGroup.matrixWorld).invert();
+      _physVecA.copy(this._turretWPos).applyMatrix4(_physMat4);
+      this.turretGroup.position.copy(_physVecA);
+      this.hullGroup.getWorldQuaternion(_physQuatA).invert();
+      _physQuatB.copy(_physQuatA).multiply(this._turretWQuat);
+      this.turretGroup.quaternion.copy(_physQuatB);
+      const sq = this._turretSquash;
+      this.turretGroup.scale.set(1 + sq * 0.42, Math.max(0.76, 1 - sq), 1 + sq * 0.42);
+    } else {
+      this.turretGroup.position.set(0, baseTurretY + this._turretLift, 0);
+      this.turretGroup.rotation.set(0, this.turretYaw, this._wreckTilt);
+      this.turretGroup.scale.set(1, 1, 1);
+    }
     this.gunPivot.rotation.x = -this.gunElev - (this.stats.stabilized ? this._springX : 0) - this._hydroTiltX;
     if (this._barrelLeftGroup && this._barrelRightGroup) {
       this.barrelGroup.position.z = 0;
@@ -6580,9 +6683,15 @@ export class Tank {
             : -0.55 * this.recoil * this.recoil;
     }
     if (this._lodProxy && this._lodProxy.visible) {
-      this._lodTurret.rotation.y = this.turretYaw;
-      this._lodTurret.position.y = baseTurretY + this._turretLift;
-      this._lodTurret.rotation.z = this._wreckTilt;
+      if (this._turretFlying || this._turretSettled) {
+        this._lodTurret.position.copy(this.turretGroup.position);
+        this._lodTurret.quaternion.copy(this.turretGroup.quaternion);
+        this._lodTurret.scale.copy(this.turretGroup.scale);
+      } else {
+        this._lodTurret.position.set(0, baseTurretY + this._turretLift, 0);
+        this._lodTurret.rotation.set(0, this.turretYaw, this._wreckTilt);
+        this._lodTurret.scale.set(1, 1, 1);
+      }
       this._lodGun.rotation.x = -this.gunElev;
     }
   }
@@ -6597,6 +6706,11 @@ export class Tank {
     if (this.immobT > 0) {
       this.immobT = Math.max(0, this.immobT - dt);
       ctrl = { throttle: 0, steer: 0, brake: true };
+      if (this.immobT === 0 && this.trackRuptureSide !== 0) {
+        this._clearTrackRupture();
+      }
+    } else if (this.trackRuptureSide !== 0) {
+      this._clearTrackRupture();
     }
     if (this.concussionT > 0) {
       this.concussionT = Math.max(0, this.concussionT - dt);
@@ -6625,7 +6739,10 @@ export class Tank {
     const speedScale = Math.max(1, st.maxSpeed / (50 / 3.6));
     const accelBoost = (st.accelBoost ?? 1) * overdrive.accelMult * scootSpeedMult;
     const pivotBoost = (st.pivotBoost ?? 1) * scootTurnMult;
-    if (thr > 0) {
+    if (this.airborne) {
+      // Airborne: preserve horizontal momentum with mild air drag, no engine traction
+      a = -v * 0.14;
+    } else if (thr > 0) {
       if (v < -0.5) {
         a = 10 * accelBoost;
         fric = true;
@@ -6643,18 +6760,20 @@ export class Tank {
       a = -Math.sign(v) * 1.8;
       fric = true;
     }
-    if (ctrl.brake) {
+    if (!this.airborne && ctrl.brake) {
       a = -Math.sign(v) * 14;
       fric = true;
     }
-    a -= 0.0028 * v * Math.abs(v);
-    const gSlope = (9.81 * this.slope) / Math.sqrt(1 + this.slope * this.slope) * 0.75;
-    if (!(st.adaptiveSuspension && gSlope > 0)) {
-      a -= gSlope;
+    if (!this.airborne) {
+      a -= 0.0028 * v * Math.abs(v);
+      const gSlope = (9.81 * this.slope) / Math.sqrt(1 + this.slope * this.slope) * 0.75;
+      if (!(st.adaptiveSuspension && gSlope > 0)) {
+        a -= gSlope;
+      }
     }
 
     let nv = v + a * dt;
-    if (fric && Math.sign(nv) !== Math.sign(v) && (ctrl.brake || Math.abs(this.slope) < 0.2)) nv = 0;
+    if (!this.airborne && fric && Math.sign(nv) !== Math.sign(v) && (ctrl.brake || Math.abs(this.slope) < 0.2)) nv = 0;
     nv = clamp(nv, -st.maxReverse, effectiveMaxSpeed);
     this.accel = (nv - v) / Math.max(dt, 1e-4);
     this.speed = nv;
@@ -6681,16 +6800,56 @@ export class Tank {
     const speedNorm = Math.min(1, sAbs / Math.max(1, effectiveMaxSpeed));
     const maxRate = (38 * pivotBoost - (38 * pivotBoost - 22) * speedNorm) * DEG;
     const dirSign = sAbs < 1 ? 1 : Math.sign(this.speed);
-    const target = ctrl.steer * maxRate * dirSign * (ctrl.brake ? 0.5 : 1);
-    this.yawRate += (target - this.yawRate) * Math.min(1, dt * 3.8 * pivotBoost);
+    const target = this.airborne ? 0 : ctrl.steer * maxRate * dirSign * (ctrl.brake ? 0.5 : 1);
+    this.yawRate += (target - this.yawRate) * Math.min(1, dt * (this.airborne ? 0.6 : 3.8 * pivotBoost));
     this.heading += this.yawRate * dt;
-    this.speed *= 1 - Math.min(0.35, Math.abs(ctrl.steer) * 0.12) * dt;
+    if (!this.airborne) {
+      this.speed *= 1 - Math.min(0.35, Math.abs(ctrl.steer) * 0.12) * dt;
+    }
 
     const fx_ = Math.sin(this.heading);
     const fz_ = Math.cos(this.heading);
     const p = this.root.position;
-    p.x += fx_ * this.speed * dt;
-    p.z += fz_ * this.speed * dt;
+    let moveX = fx_ * this.speed * dt;
+    let moveZ = fz_ * this.speed * dt;
+
+    // One-way invisible upward mountain slowdown on Hills perimeter so tanks cannot climb to peek over the edge
+    // Downhill, left, and right movement along the slope remain completely unaffected.
+    if (this.world.id === 'hills' && (Math.abs(p.x) > 352 || Math.abs(p.z) > 426)) {
+      const eps = 1.6;
+      const dhdx = (this.world.heightAt(p.x + eps, p.z) - this.world.heightAt(p.x - eps, p.z)) / (2 * eps);
+      const dhdz = (this.world.heightAt(p.x, p.z + eps) - this.world.heightAt(p.x, p.z - eps)) / (2 * eps);
+      const gradLen2 = dhdx * dhdx + dhdz * dhdz;
+      if (gradLen2 > 0.0025) {
+        const vx = fx_ * this.speed;
+        const vz = fz_ * this.speed;
+        const uphillDot = vx * dhdx + vz * dhdz;
+        if (uphillDot > 0) {
+          const sxRim = clamp((Math.abs(p.x) - 360) / 56, 0, 1);
+          const szRim = clamp((Math.abs(p.z) - 436) / 30, 0, 1);
+          const elevRim = clamp((p.y - 24) / 36, 0, 1);
+          const rimBarrier = Math.max(sxRim, szRim, elevRim * 0.92);
+          if (rimBarrier > 0.01) {
+            const gradLen = Math.sqrt(gradLen2);
+            const gnx = dhdx / gradLen;
+            const gnz = dhdz / gradLen;
+            const uphillComp = moveX * gnx + moveZ * gnz;
+            if (uphillComp > 0) {
+              const slowFrac = Math.pow(rimBarrier, 1.25);
+              // Subtract only the uphill component; lateral (left/right) & downhill components stay 100% untouched
+              moveX -= gnx * uphillComp * slowFrac;
+              moveZ -= gnz * uphillComp * slowFrac;
+              if (rimBarrier > 0.85) {
+                this.speed *= Math.max(0.15, 1 - dt * 5 * slowFrac);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    p.x += moveX;
+    p.z += moveZ;
     const lim = this.world.limit;
     if (Math.abs(p.x) > lim) {
       p.x = clamp(p.x, -lim, lim);
@@ -6776,7 +6935,79 @@ export class Tank {
       }
     }
 
+      const prevGroundY = this._lastGroundY;
       this._sampleGround(dt, false);
+
+      // Heavy-tank airborne gravity physics (active in both 'max' and 'min' physics modes!)
+      if (dt > 0.0001 && !this.isRemotePlayer) {
+        const mass = getTankMassTons(this.spec.id);
+        const gTank = 15.2 + clamp((mass - 10) / 145, 0, 1) * 5.8;
+        const launchFactor = clamp(1.06 - (mass - 10) / 190, 0.56, 1.04);
+        const groundY = this._groundTargetY;
+        const groundVy = clamp((groundY - prevGroundY) / dt, -14, 12);
+
+        if (!this.airborne) {
+          const dropGap = this.root.position.y - groundY;
+          const speedFast = Math.abs(this.speed) >= 6.2;
+          const cresting =
+            speedFast &&
+            ((this._lastGroundedVy > 0.35 && groundVy < this._lastGroundedVy - 2.6) ||
+              (groundVy < -3.8 && this._lastGroundedVy > -1.0) ||
+              dropGap > 0.24);
+          if (cresting && groundY < this.root.position.y + Math.max(0, this._lastGroundedVy) * dt - 0.06) {
+            this.airborne = true;
+            this.vy = clamp(this._lastGroundedVy * launchFactor, -1.2, 8.2);
+          } else {
+            const trackK = Math.min(1, dt * 11);
+            this._lastGroundedVy += (groundVy - this._lastGroundedVy) * trackK;
+            this.vy = 0;
+          }
+        } else {
+          this.vy -= gTank * dt;
+          this.root.position.y += this.vy * dt;
+          // Heavy front-heavy nose-down pitch during jump
+          this._pitchUp += (clamp(-0.18 + this.vy * 0.035, -0.34, 0.32) - this._pitchUp) * Math.min(1, dt * 1.45);
+          this._rollLeftUp *= Math.max(0, 1 - dt * 1.2);
+          if (this.root.position.y <= groundY) {
+            const impact = Math.abs(this.vy);
+            this.root.position.y = groundY;
+            this.airborne = false;
+            this.vy = 0;
+            this._lastGroundedVy = Math.min(0, groundVy);
+            // Suspension compression slam
+            this._springV -= clamp(impact * 0.44, 0.32, 3.0);
+            if (impact > 5.8) {
+              this.speed *= Math.max(0.72, 1 - (impact - 5.8) * 0.028);
+            }
+            if (fx && this.root.visible && impact > 2.0) {
+              const pLand = this.root.position;
+              const bursts = Math.min(14, Math.round(impact * 1.8));
+              for (let bi = 0; bi < bursts; bi++) {
+                const ang = (bi / bursts) * Math.PI * 2 + Math.random() * 0.4;
+                const spd = 2.0 + Math.random() * Math.min(7, impact * 0.9);
+                fx.emit({
+                  x: pLand.x + Math.cos(ang) * 1.8,
+                  y: pLand.y + 0.25,
+                  z: pLand.z + Math.sin(ang) * 2.2,
+                  vx: Math.cos(ang) * spd,
+                  vy: 1.0 + Math.random() * 2.2,
+                  vz: Math.sin(ang) * spd,
+                  life: 0.75 + Math.random() * 0.55,
+                  s0: 1.1,
+                  s1: 3.8 + Math.random() * 1.8,
+                  r: 0.48,
+                  g: 0.42,
+                  b: 0.31,
+                  a: 0.48,
+                  drag: 1.6,
+                  grav: 3.2,
+                });
+              }
+            }
+          }
+        }
+        this._lastGroundY = groundY;
+      }
     }
 
     const fx_ = Math.sin(this.heading);
@@ -6882,6 +7113,7 @@ export class Tank {
       this._cosmeticAnimT += dt;
       animateAccessoryRig(this._accessoryRig, this._cosmeticAnimT);
     }
+    this._stepTrackRupturePhysics(dt);
 
     this._applyPose();
   }
@@ -6923,6 +7155,10 @@ export class Tank {
       this._cosmeticAnimT += dt;
       animateAccessoryRig(this._accessoryRig, this._cosmeticAnimT);
     }
+    if (this.immobT === 0 && this.trackRuptureSide !== 0) {
+      this._clearTrackRupture();
+    }
+    this._stepTrackRupturePhysics(dt);
     this._applyPose();
   }
 
@@ -7194,8 +7430,132 @@ export class Tank {
     this.mgElev = next.mgElev;
   }
 
-  immobilize(sec: number): void {
+  immobilize(sec: number, side?: -1 | 1, hitLocalZ?: number): void {
     this.immobT = Math.max(this.immobT, sec);
+    if (settings.physicsMode === 'max' && this.spec.id !== DORA_TANK_ID && this.tracks.length > 0) {
+      const resolvedSide: -1 | 1 = side ?? (this.trackRuptureSide !== 0 ? this.trackRuptureSide : 1);
+      const resolvedZ = typeof hitLocalZ === 'number' && Number.isFinite(hitLocalZ) ? hitLocalZ : 0;
+      this.applyTrackRuptureVisual(resolvedSide, resolvedZ);
+    }
+  }
+  applyTrackRuptureVisual(side: -1 | 1, hitLocalZ = 0): void {
+    if (settings.physicsMode !== 'max' || this.spec.id === DORA_TANK_ID) return;
+    if (this._ruptureGroup && this.trackRuptureSide === side) {
+      // Re-jolt dangling chain on repeated hit
+      for (let i = 0; i < this._ruptureAngVels.length; i++) {
+        this._ruptureAngVels[i] += (Math.random() - 0.5) * 4.5;
+      }
+      return;
+    }
+    this._clearTrackRupture();
+    const tr = this.tracks.find((item) => item.sign === side) || this.tracks[0];
+    if (!tr) return;
+    const trackX = tr.trackX ?? 1.65;
+    const trackW = tr.trackWidth ?? 0.55;
+    const minZ = tr.beltMinZ ?? -2.4;
+    const maxZ = tr.beltMaxZ ?? 2.4;
+    const minY = tr.beltMinY ?? 0.04;
+    const maxY = tr.beltMaxY ?? 0.92;
+    const clampedZ = clamp(hitLocalZ, minZ + 0.45, maxZ - 0.45);
+
+    this.trackRuptureSide = side;
+    this.trackRuptureZ = clampedZ;
+
+    const grp = new THREE.Group();
+    grp.name = 'trackRupture';
+    // Pivot sits right at the upper-front edge of the break so broken track links hang physically in air
+    grp.position.set(side * trackX, Math.max(minY + 0.42, maxY - 0.08), clampedZ);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x1d1e19,
+      roughness: 0.92,
+      metalness: 0.35,
+      flatShading: true,
+    });
+    this._ruptureMat = mat;
+
+    // Dark torn gap cap embedded over the ruptured belt section so the break reads clearly
+    const gapGeo = new THREE.BoxGeometry(trackW + 0.05, 0.16, 0.46);
+    const gapMesh = new THREE.Mesh(gapGeo, new THREE.MeshBasicMaterial({ color: 0x090908 }));
+    gapMesh.position.set(side * trackX, Math.max(minY + 0.36, maxY - 0.06), clampedZ);
+    this.hullGroup.add(gapMesh);
+    this._ruptureGapMesh = gapMesh;
+
+    // 6-link dangling broken track chain suspended by gravity & swinging as a damped pendulum
+    const linkCount = 6;
+    const linkLen = 0.22;
+    const links: THREE.Group[] = [];
+    const angles: number[] = [];
+    const angVels: number[] = [];
+    let parent: THREE.Object3D = grp;
+    for (let i = 0; i < linkCount; i++) {
+      const node = new THREE.Group();
+      node.position.set(0, i === 0 ? 0 : -linkLen, 0);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(trackW * 0.96, linkLen * 0.92, 0.085), mat);
+      shoe.position.set(0, -linkLen * 0.5, 0);
+      node.add(shoe);
+      const lug = new THREE.Mesh(new THREE.BoxGeometry(trackW * 0.72, 0.045, 0.13), mat);
+      lug.position.set(0, -linkLen * 0.5, 0.02);
+      node.add(lug);
+      const startAngle = (i === 0 ? 0.42 : 0.14) * (side > 0 ? 1 : -1) + (i % 2 === 0 ? 0.12 : -0.1);
+      node.rotation.x = startAngle;
+      parent.add(node);
+      links.push(node);
+      angles.push(startAngle);
+      angVels.push((Math.random() - 0.5) * 4.2 + (i === 0 ? 2.8 : 1.1));
+      parent = node;
+    }
+
+    this.hullGroup.add(grp);
+    this._ruptureGroup = grp;
+    this._ruptureLinks = links;
+    this._ruptureAngles = angles;
+    this._ruptureAngVels = angVels;
+  }
+  private _stepTrackRupturePhysics(dt: number): void {
+    if (!this._ruptureGroup || this._ruptureLinks.length === 0) return;
+    if (settings.physicsMode !== 'max') {
+      this._clearTrackRupture();
+      return;
+    }
+    const stepDt = Math.min(0.05, Math.max(0.001, dt));
+    const g = 18.5;
+    // Coupled damped multi-pendulum driven by gravity and subtle inertia from tank pitch/jolt
+    const inertial = clamp(-this.accel * 0.18, -3.5, 3.5);
+    for (let i = 0; i < this._ruptureLinks.length; i++) {
+      const parentAng = i > 0 ? this._ruptureAngles[i - 1] : 0;
+      const targetAng = i === 0 ? 0.25 * (this.trackRuptureSide || 1) : -parentAng * 0.22;
+      const acc = -g * Math.sin(this._ruptureAngles[i] - targetAng) - 2.6 * this._ruptureAngVels[i] + inertial * (i === 0 ? 1 : 0.35);
+      this._ruptureAngVels[i] += acc * stepDt;
+      this._ruptureAngles[i] = clamp(this._ruptureAngles[i] + this._ruptureAngVels[i] * stepDt, -1.15, 1.15);
+      this._ruptureLinks[i].rotation.x = this._ruptureAngles[i];
+      this._ruptureLinks[i].rotation.z = this.trackRuptureSide * Math.min(0.32, 0.08 + i * 0.035);
+    }
+  }
+  private _clearTrackRupture(): void {
+    if (this._ruptureGroup) {
+      this.hullGroup.remove(this._ruptureGroup);
+      this._ruptureGroup.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.isMesh && m.geometry) m.geometry.dispose();
+      });
+      this._ruptureGroup = null;
+    }
+    if (this._ruptureGapMesh) {
+      this.hullGroup.remove(this._ruptureGapMesh);
+      this._ruptureGapMesh.geometry.dispose();
+      (this._ruptureGapMesh.material as THREE.Material).dispose();
+      this._ruptureGapMesh = null;
+    }
+    if (this._ruptureMat) {
+      this._ruptureMat.dispose();
+      this._ruptureMat = null;
+    }
+    this._ruptureLinks = [];
+    this._ruptureAngles = [];
+    this._ruptureAngVels = [];
+    this.trackRuptureSide = 0;
+    this.trackRuptureZ = 0;
   }
   disableGun(sec: number): void {
     this.gunDownT = Math.max(this.gunDownT, sec);
@@ -7228,6 +7588,7 @@ export class Tank {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
       if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+      m.name = 'microDetail';
       parent.add(m);
       return m;
     };
@@ -7246,119 +7607,294 @@ export class Tank {
       emissive: 0x3a321a,
       emissiveIntensity: 0.35,
     });
+    const rubberMat = new THREE.MeshStandardMaterial({
+      color: 0x1c1d1b,
+      roughness: 0.94,
+      metalness: 0.08,
+    });
 
     const isCompact = this.spec.id === 'wiesel1a4' || this.spec.id === 'm50ontos';
     const sc = isCompact ? 0.62 : 1;
+    const raycaster = new THREE.Raycaster();
+    const rOrigin = new THREE.Vector3();
+    const rDir = new THREE.Vector3();
+    const rTmp = new THREE.Vector3();
 
-    // Hull tow shackles & front headlight brush-guards (measured dynamically from existing hull)
+    // Helper: collect solid armor meshes (excluding antennas, decals, accessories, optics stalks, tracks)
+    const collectSolidMeshes = (rootObj: THREE.Object3D, excludeSet: Set<THREE.Object3D>): THREE.Mesh[] => {
+      const list: THREE.Mesh[] = [];
+      const size = new THREE.Vector3();
+      const box = new THREE.Box3();
+      const walk = (node: THREE.Object3D) => {
+        if (excludeSet.has(node)) return;
+        if (node.name === 'accessory' || node.name === 'decal' || node.name === 'microDetail' || node.name === 'trackRupture') return;
+        const m = node as THREE.Mesh;
+        if (m.isMesh && m.geometry && !(m as unknown as THREE.Line).isLine) {
+          m.geometry.computeBoundingBox();
+          const bb = m.geometry.boundingBox;
+          if (bb) {
+            box.copy(bb).applyMatrix4(m.matrixWorld);
+            box.getSize(size);
+            const horiz = Math.max(size.x, size.z);
+            const isAntennaLike = (size.x < 0.14 && size.z < 0.14) || (size.y > 0.75 && horiz < 0.24);
+            const isTiny = size.x < 0.12 && size.y < 0.12 && size.z < 0.12;
+            if (!isAntennaLike && !isTiny) {
+              list.push(m);
+            }
+          }
+        }
+        for (const ch of node.children) walk(ch);
+      };
+      walk(rootObj);
+      return list;
+    };
+
+    // Helper: raycast in parent's local coordinate space and return local hit point (null on miss)
+    const raycastLocal = (
+      parent: THREE.Object3D,
+      targets: THREE.Mesh[],
+      ox: number,
+      oy: number,
+      oz: number,
+      dx: number,
+      dy: number,
+      dz: number,
+      maxDist = 6,
+    ): THREE.Vector3 | null => {
+      if (targets.length === 0) return null;
+      rOrigin.set(ox, oy, oz);
+      parent.localToWorld(rOrigin);
+      rDir.set(dx, dy, dz).normalize().transformDirection(parent.matrixWorld);
+      raycaster.set(rOrigin, rDir);
+      raycaster.near = 0.01;
+      raycaster.far = maxDist;
+      const hits = raycaster.intersectObjects(targets, false);
+      if (hits.length === 0) return null;
+      rTmp.copy(hits[0].point);
+      return parent.worldToLocal(rTmp).clone();
+    };
+
+    // Ensure matrices are strictly up to date before raycasting
+    this.root.updateMatrixWorld(true);
     this.hullGroup.updateMatrixWorld(true);
+    if (this.turretGroup) this.turretGroup.updateMatrixWorld(true);
+
+    // 1. Hull solid armor meshes & bounds
+    const hullExclude = new Set<THREE.Object3D>();
+    if (this.turretGroup) hullExclude.add(this.turretGroup);
+    for (const tr of this.tracks) {
+      if (tr.mesh) hullExclude.add(tr.mesh);
+    }
+    const hullSolid = collectSolidMeshes(this.hullGroup, hullExclude);
     const hullBox = new THREE.Box3();
-    for (const child of this.hullGroup.children) {
-      if (child === this.turretGroup || child.name === 'accessory') continue;
-      if ((child as THREE.Mesh).isMesh || child.type === 'Group') {
-        const b = new THREE.Box3().setFromObject(child);
-        if (Number.isFinite(b.min.x)) hullBox.union(b);
-      }
+    for (const hm of hullSolid) {
+      const b = new THREE.Box3().setFromObject(hm);
+      if (Number.isFinite(b.min.x)) hullBox.union(b);
     }
     if (Number.isFinite(hullBox.min.z)) {
-      const zFront = Math.min(3.55, hullBox.max.z - 0.12);
-      const zRear = Math.max(-3.55, hullBox.min.z + 0.14);
-      const deckY = Math.max(0.75, hullBox.max.y - 0.08);
-      const sideX = Math.max(0.68, Math.min(1.58, (hullBox.max.x - hullBox.min.x) * 0.4));
+      const localMin = this.hullGroup.worldToLocal(hullBox.min.clone());
+      const localMax = this.hullGroup.worldToLocal(hullBox.max.clone());
+      const minX = Math.min(localMin.x, localMax.x);
+      const maxX = Math.max(localMin.x, localMax.x);
+      const minZ = Math.min(localMin.z, localMax.z);
+      const maxZ = Math.max(localMin.z, localMax.z);
+      const maxY = Math.max(localMin.y, localMax.y);
+      const zFront = Math.min(3.55, maxZ - 0.12);
+      const zRear = Math.max(-3.55, minZ + 0.14);
+      const sideX = Math.max(0.68, Math.min(1.58, (maxX - minX) * 0.4));
 
-      // Front & rear tow shackles
+      // Front & rear tow shackles raycast-pinned flush against glacis & rear plate
       for (const sx of [-0.62 * sc, 0.62 * sc]) {
-        addPart(new THREE.BoxGeometry(0.11 * sc, 0.14 * sc, 0.18 * sc), metalMat, sx, 0.92 * sc, zFront, this.hullGroup);
-        addPart(new THREE.BoxGeometry(0.11 * sc, 0.14 * sc, 0.18 * sc), metalMat, sx, 0.92 * sc, zRear, this.hullGroup);
-      }
-      // Front Armored Headlights with cage guard
-      for (const sx of [-sideX * 0.86, sideX * 0.86]) {
-        const hl = addPart(new THREE.CylinderGeometry(0.08 * sc, 0.08 * sc, 0.1 * sc, 8), darkMat, sx, deckY * 0.84, zFront - 0.25, this.hullGroup, Math.PI / 2);
-        hl.name = 'microDetail';
-        addPart(new THREE.CylinderGeometry(0.055 * sc, 0.055 * sc, 0.03 * sc, 8), lensMat, sx, deckY * 0.84, zFront - 0.19, this.hullGroup, Math.PI / 2);
-        // Brush guard hoop
-        addPart(new THREE.BoxGeometry(0.22 * sc, 0.028 * sc, 0.028 * sc), metalMat, sx, deckY * 0.84 + 0.1 * sc, zFront - 0.22, this.hullGroup);
-      }
-      // Side recovery tow cables along hull fenders
-      for (const sx of [-sideX, sideX]) {
-        addPart(new THREE.CylinderGeometry(0.028 * sc, 0.028 * sc, 2.35 * sc, 6), metalMat, sx, deckY * 0.8, 0.15, this.hullGroup, Math.PI / 2);
-        addPart(new THREE.BoxGeometry(0.08 * sc, 0.06 * sc, 0.16 * sc), darkMat, sx, deckY * 0.8, -1.0 * sc, this.hullGroup);
-        addPart(new THREE.BoxGeometry(0.08 * sc, 0.06 * sc, 0.16 * sc), darkMat, sx, deckY * 0.8, 1.3 * sc, this.hullGroup);
-      }
-      // Rear stowage jerrycans & exhaust louver grille
-      if (!isCompact) {
-        addPart(new THREE.BoxGeometry(0.95, 0.08, 0.56), darkMat, 0, deckY * 0.88, zRear + 0.55, this.hullGroup);
-        for (let i = -2; i <= 2; i++) {
-          addPart(new THREE.BoxGeometry(0.88, 0.03, 0.045), metalMat, 0, deckY * 0.92, zRear + 0.55 + i * 0.1, this.hullGroup);
+        const fHit = raycastLocal(this.hullGroup, hullSolid, sx, 0.92 * sc, maxZ + 1.0, 0, 0, -1, 3.0);
+        if (fHit) {
+          addPart(new THREE.BoxGeometry(0.11 * sc, 0.14 * sc, 0.18 * sc), metalMat, fHit.x, fHit.y, fHit.z + 0.04 * sc, this.hullGroup);
         }
-        addPart(new THREE.BoxGeometry(0.22, 0.34, 0.32), hullMat, -sideX * 0.62, deckY * 0.85, zRear + 0.18, this.hullGroup);
-        addPart(new THREE.BoxGeometry(0.22, 0.34, 0.32), darkMat, sideX * 0.62, deckY * 0.85, zRear + 0.18, this.hullGroup);
+        const rHit = raycastLocal(this.hullGroup, hullSolid, sx, 0.92 * sc, minZ - 1.0, 0, 0, 1, 3.0);
+        if (rHit) {
+          addPart(new THREE.BoxGeometry(0.11 * sc, 0.14 * sc, 0.18 * sc), metalMat, rHit.x, rHit.y, rHit.z - 0.04 * sc, this.hullGroup);
+        }
+      }
+
+      // Front armored headlights + brush guards seated flush on the glacis/fender surface
+      for (const sx of [-sideX * 0.84, sideX * 0.84]) {
+        const hlHit = raycastLocal(this.hullGroup, hullSolid, sx, maxY + 1.2, zFront - 0.25, 0, -1, 0, 3.5);
+        if (hlHit) {
+          const hy = hlHit.y + 0.06 * sc;
+          addPart(new THREE.CylinderGeometry(0.08 * sc, 0.08 * sc, 0.1 * sc, 8), darkMat, hlHit.x, hy, hlHit.z, this.hullGroup, Math.PI / 2);
+          addPart(new THREE.BoxGeometry(0.07 * sc, 0.08 * sc, 0.08 * sc), darkMat, hlHit.x, hlHit.y + 0.01 * sc, hlHit.z, this.hullGroup);
+          addPart(new THREE.CylinderGeometry(0.055 * sc, 0.055 * sc, 0.03 * sc, 8), lensMat, hlHit.x, hy, hlHit.z + 0.055 * sc, this.hullGroup, Math.PI / 2);
+          addPart(new THREE.BoxGeometry(0.2 * sc, 0.024 * sc, 0.024 * sc), metalMat, hlHit.x, hy + 0.095 * sc, hlHit.z + 0.03 * sc, this.hullGroup);
+        }
+      }
+
+      // Driver armored periscope slot on front deck
+      const perHit = raycastLocal(this.hullGroup, hullSolid, -0.32 * sc, maxY + 1.2, zFront - 0.72 * sc, 0, -1, 0, 3.5);
+      if (perHit) {
+        addPart(new THREE.BoxGeometry(0.32 * sc, 0.07 * sc, 0.18 * sc), hullMat, perHit.x, perHit.y + 0.02 * sc, perHit.z, this.hullGroup);
+        addPart(new THREE.BoxGeometry(0.24 * sc, 0.035 * sc, 0.06 * sc), opticsMat, perHit.x, perHit.y + 0.032 * sc, perHit.z + 0.075 * sc, this.hullGroup);
+      }
+
+      // Side recovery tow cables + clamps seated flush on fenders
+      for (const sx of [-sideX, sideX]) {
+        const cMid = raycastLocal(this.hullGroup, hullSolid, sx, maxY + 1.2, 0.15, 0, -1, 0, 3.2);
+        const cFront = raycastLocal(this.hullGroup, hullSolid, sx, maxY + 1.2, 1.2 * sc, 0, -1, 0, 3.2);
+        const cRear = raycastLocal(this.hullGroup, hullSolid, sx, maxY + 1.2, -0.95 * sc, 0, -1, 0, 3.2);
+        if (cMid && cFront && cRear && Math.abs(cFront.y - cRear.y) < 0.25) {
+          const cy = Math.max(cMid.y, cFront.y, cRear.y) + 0.018 * sc;
+          addPart(new THREE.CylinderGeometry(0.025 * sc, 0.025 * sc, 2.25 * sc, 6), metalMat, sx, cy, 0.12, this.hullGroup, Math.PI / 2);
+          addPart(new THREE.BoxGeometry(0.08 * sc, 0.05 * sc, 0.15 * sc), darkMat, sx, cy - 0.005, cRear.z, this.hullGroup);
+          addPart(new THREE.BoxGeometry(0.08 * sc, 0.05 * sc, 0.15 * sc), darkMat, sx, cy - 0.005, cFront.z, this.hullGroup);
+        }
+      }
+
+      // Rear stowage jerrycans, exhaust pipes, pioneer box & louver grille raycast-seated onto engine deck
+      if (!isCompact) {
+        const engHit = raycastLocal(this.hullGroup, hullSolid, 0, maxY + 1.5, zRear + 0.56, 0, -1, 0, 3.5);
+        if (engHit) {
+          addPart(new THREE.BoxGeometry(0.95, 0.06, 0.56), darkMat, 0, engHit.y + 0.01, engHit.z, this.hullGroup);
+          for (let i = -2; i <= 2; i++) {
+            addPart(new THREE.BoxGeometry(0.88, 0.028, 0.045), metalMat, 0, engHit.y + 0.045, engHit.z + i * 0.1, this.hullGroup);
+          }
+        }
+        const jcL = raycastLocal(this.hullGroup, hullSolid, -sideX * 0.62, maxY + 1.5, zRear + 0.22, 0, -1, 0, 3.5);
+        if (jcL) addPart(new THREE.BoxGeometry(0.22, 0.3, 0.3), hullMat, jcL.x, jcL.y + 0.13, jcL.z, this.hullGroup);
+        const jcR = raycastLocal(this.hullGroup, hullSolid, sideX * 0.62, maxY + 1.5, zRear + 0.22, 0, -1, 0, 3.5);
+        if (jcR) addPart(new THREE.BoxGeometry(0.22, 0.3, 0.3), darkMat, jcR.x, jcR.y + 0.13, jcR.z, this.hullGroup);
+        // Side exhaust heat-shield pipe
+        const exHit = raycastLocal(this.hullGroup, hullSolid, -sideX * 0.88, maxY + 1.2, zRear + 0.88, 0, -1, 0, 3.5);
+        if (exHit) {
+          addPart(new THREE.CylinderGeometry(0.06, 0.065, 0.82, 7), darkMat, exHit.x, exHit.y + 0.055, exHit.z, this.hullGroup, Math.PI / 2);
+          addPart(new THREE.BoxGeometry(0.16, 0.08, 0.62), metalMat, exHit.x, exHit.y + 0.065, exHit.z, this.hullGroup);
+        }
       }
     }
 
-    // Turret micro-details (smoke launchers, antennas, optics pod, bustle rack)
+    // 2. Turret micro-details — every single part is raycast-seated onto solid turret armor (NO floating parts!)
     if (this.spec.turretless || !this.turretGroup || this.turretGroup.children.length === 0) return;
+    const tExclude = new Set<THREE.Object3D>();
+    if (this.gunPivot) tExclude.add(this.gunPivot);
+    if (this.sightObj) tExclude.add(this.sightObj);
+    if (this.binocObj) tExclude.add(this.binocObj);
+    const turretSolid = collectSolidMeshes(this.turretGroup, tExclude);
+    if (turretSolid.length === 0) return;
+
     const tBox = new THREE.Box3();
-    for (const child of this.turretGroup.children) {
-      if (child === this.gunPivot || child === this.sightObj || child === this.binocObj) continue;
-      if ((child as THREE.Mesh).isMesh) {
-        const b = new THREE.Box3().setFromObject(child);
-        if (Number.isFinite(b.min.y)) tBox.union(b);
-      }
+    for (const tm of turretSolid) {
+      const b = new THREE.Box3().setFromObject(tm);
+      if (Number.isFinite(b.min.y)) tBox.union(b);
     }
     if (!Number.isFinite(tBox.max.y)) return;
 
-    const invPos = new THREE.Vector3();
-    this.turretGroup.getWorldPosition(invPos);
-    const roofY = Math.max(0.45, Math.min(1.45, tBox.max.y - invPos.y));
-    const tHalfW = Math.max(0.55, Math.min(1.55, (tBox.max.x - tBox.min.x) * 0.45));
-    const tRearZ = Math.max(-2.2, Math.min(-0.45, tBox.min.z - invPos.z + 0.18));
-    const tFrontZ = Math.min(1.45, Math.max(0.45, tBox.max.z - invPos.z - 0.35));
+    const tMinL = this.turretGroup.worldToLocal(tBox.min.clone());
+    const tMaxL = this.turretGroup.worldToLocal(tBox.max.clone());
+    const tHalfW = Math.max(0.45, Math.min(1.52, Math.abs(tMaxL.x - tMinL.x) * 0.44));
+    const tTopY = Math.max(tMinL.y, tMaxL.y) + 1.6;
+    const tMidY = (tMinL.y + tMaxL.y) * 0.52;
+    const tRearZ = Math.max(-2.1, Math.min(-0.35, Math.min(tMinL.z, tMaxL.z) + 0.16));
+    const tFrontZ = Math.min(1.35, Math.max(0.32, Math.max(tMinL.z, tMaxL.z) - 0.32));
 
-    // Side smoke grenade discharger banks (4 tubes each side)
+    // Side smoke grenade discharger banks — raycast inward horizontally against actual turret cheeks
     if (!isCompact) {
       for (const side of [-1, 1]) {
-        const bank = new THREE.Group();
-        bank.position.set(side * (tHalfW - 0.04), roofY * 0.56, tFrontZ * 0.48);
-        bank.rotation.y = side * 0.38;
-        bank.rotation.x = -0.34;
-        addPart(new THREE.BoxGeometry(0.18, 0.18, 0.14), darkMat, 0, 0, 0, bank);
-        for (let r = 0; r < 2; r++) {
-          for (let c = 0; c < 2; c++) {
-            addPart(
-              new THREE.CylinderGeometry(0.04, 0.04, 0.24, 6),
-              metalMat,
-              (c - 0.5) * 0.08,
-              (r - 0.5) * 0.075,
-              0.11,
-              bank,
-              Math.PI / 2,
-            );
+        const cheekHit = raycastLocal(
+          this.turretGroup,
+          turretSolid,
+          side * (tHalfW + 1.2),
+          tMidY,
+          tFrontZ * 0.48,
+          -side,
+          0,
+          0,
+          3.2,
+        );
+        if (cheekHit) {
+          const bank = new THREE.Group();
+          bank.name = 'microDetail';
+          bank.position.set(cheekHit.x - side * 0.02, cheekHit.y, cheekHit.z);
+          bank.rotation.y = side * 0.34;
+          bank.rotation.x = -0.32;
+          addPart(new THREE.BoxGeometry(0.18, 0.18, 0.14), darkMat, 0, 0, 0, bank);
+          for (let r = 0; r < 2; r++) {
+            for (let c = 0; c < 2; c++) {
+              addPart(
+                new THREE.CylinderGeometry(0.04, 0.04, 0.24, 6),
+                metalMat,
+                (c - 0.5) * 0.08,
+                (r - 0.5) * 0.075,
+                0.11,
+                bank,
+                Math.PI / 2,
+              );
+            }
           }
+          this.turretGroup.add(bank);
         }
-        this.turretGroup.add(bank);
       }
     }
 
-    // Commander panoramic periscope sight pod
-    const opticGrp = new THREE.Group();
-    opticGrp.position.set(-tHalfW * 0.48, roofY + 0.12 * sc, tFrontZ * 0.35);
-    addPart(new THREE.CylinderGeometry(0.13 * sc, 0.15 * sc, 0.2 * sc, 8), hullMat, 0, 0, 0, opticGrp);
-    addPart(new THREE.BoxGeometry(0.16 * sc, 0.09 * sc, 0.06 * sc), opticsMat, 0, 0.03 * sc, 0.12 * sc, opticGrp);
-    this.turretGroup.add(opticGrp);
-
-    // Dual spring-mounted whip antennas on rear turret bustle
-    for (const side of [-1, 1]) {
-      const ax = side * tHalfW * 0.68;
-      addPart(new THREE.CylinderGeometry(0.045 * sc, 0.055 * sc, 0.1 * sc, 6), darkMat, ax, roofY + 0.04, tRearZ + 0.15, this.turretGroup);
-      addPart(new THREE.CylinderGeometry(0.008, 0.018, (side === 1 ? 1.85 : 1.55) * sc, 4), metalMat, ax, roofY + (side === 1 ? 0.96 : 0.82) * sc, tRearZ + 0.15, this.turretGroup, -0.06, 0, side * 0.04);
+    // Commander panoramic periscope sight pod — raycast straight down onto true roof surface
+    const opticHit = raycastLocal(this.turretGroup, turretSolid, -tHalfW * 0.44, tTopY, tFrontZ * 0.28, 0, -1, 0, 3.6);
+    if (opticHit) {
+      const opticGrp = new THREE.Group();
+      opticGrp.name = 'microDetail';
+      opticGrp.position.set(opticHit.x, opticHit.y - 0.03, opticHit.z);
+      addPart(new THREE.CylinderGeometry(0.16 * sc, 0.18 * sc, 0.06 * sc, 8), darkMat, 0, 0.02 * sc, 0, opticGrp);
+      addPart(new THREE.CylinderGeometry(0.125 * sc, 0.14 * sc, 0.18 * sc, 8), hullMat, 0, 0.11 * sc, 0, opticGrp);
+      addPart(new THREE.BoxGeometry(0.15 * sc, 0.085 * sc, 0.06 * sc), opticsMat, 0, 0.13 * sc, 0.11 * sc, opticGrp);
+      this.turretGroup.add(opticGrp);
     }
 
-    // Rear turret stowage grab rail
+    // Commander hatch bezel ring & locking handle (seated flush on rear-left roof)
     if (!isCompact) {
-      addPart(new THREE.BoxGeometry(tHalfW * 1.15, 0.045, 0.045), metalMat, 0, roofY * 0.72, tRearZ - 0.12, this.turretGroup);
-      for (const sx of [-tHalfW * 0.5, tHalfW * 0.5]) {
-        addPart(new THREE.BoxGeometry(0.045, 0.045, 0.22), darkMat, sx, roofY * 0.72, tRearZ - 0.02, this.turretGroup);
+      const hatchHit = raycastLocal(this.turretGroup, turretSolid, -tHalfW * 0.34, tTopY, tRearZ * 0.36, 0, -1, 0, 3.6);
+      if (hatchHit) {
+        addPart(new THREE.CylinderGeometry(0.28, 0.31, 0.06, 10), hullMat, hatchHit.x, hatchHit.y + 0.005, hatchHit.z, this.turretGroup);
+        addPart(new THREE.BoxGeometry(0.16, 0.028, 0.035), darkMat, hatchHit.x, hatchHit.y + 0.045, hatchHit.z + 0.1, this.turretGroup);
+      }
+      // Turret lifting lugs on left/right shoulders
+      for (const side of [-1, 1]) {
+        const lugHit = raycastLocal(this.turretGroup, turretSolid, side * tHalfW * 0.56, tTopY, -0.08, 0, -1, 0, 3.6);
+        if (lugHit) {
+          addPart(new THREE.BoxGeometry(0.06, 0.09, 0.12), metalMat, lugHit.x, lugHit.y + 0.015, lugHit.z, this.turretGroup);
+        }
+      }
+    }
+
+    // Dual spring-mounted whip antennas — raycast straight down onto rear roof, fallback slightly inward, skip if miss
+    for (const side of [-1, 1]) {
+      const targetZ = tRearZ + 0.2;
+      const antHit =
+        raycastLocal(this.turretGroup, turretSolid, side * tHalfW * 0.62, tTopY, targetZ, 0, -1, 0, 3.6) ||
+        raycastLocal(this.turretGroup, turretSolid, side * tHalfW * 0.38, tTopY, targetZ + 0.18, 0, -1, 0, 3.6);
+      if (antHit) {
+        const h = (side === 1 ? 1.75 : 1.48) * sc;
+        addPart(new THREE.CylinderGeometry(0.042 * sc, 0.056 * sc, 0.11 * sc, 6), rubberMat, antHit.x, antHit.y + 0.025 * sc, antHit.z, this.turretGroup);
+        addPart(
+          new THREE.CylinderGeometry(0.007, 0.016, h, 4),
+          metalMat,
+          antHit.x,
+          antHit.y + 0.06 * sc + h * 0.5,
+          antHit.z,
+          this.turretGroup,
+          -0.05,
+          0,
+          side * 0.035,
+        );
+      }
+    }
+
+    // Rear turret stowage grab rail — raycast forward (+Z) against actual bustle plate
+    if (!isCompact) {
+      const rMid = raycastLocal(this.turretGroup, turretSolid, 0, tMidY + 0.12, tRearZ - 1.2, 0, 0, 1, 3.2);
+      const rL = raycastLocal(this.turretGroup, turretSolid, -tHalfW * 0.44, tMidY + 0.12, tRearZ - 1.2, 0, 0, 1, 3.2);
+      const rR = raycastLocal(this.turretGroup, turretSolid, tHalfW * 0.44, tMidY + 0.12, tRearZ - 1.2, 0, 0, 1, 3.2);
+      if (rMid && rL && rR && Math.abs(rL.z - rR.z) < 0.3) {
+        const zBar = Math.min(rL.z, rR.z) - 0.14;
+        const yBar = (rL.y + rR.y) * 0.5;
+        const span = Math.abs(rR.x - rL.x) + 0.08;
+        addPart(new THREE.BoxGeometry(span, 0.042, 0.042), metalMat, 0, yBar, zBar, this.turretGroup);
+        addPart(new THREE.BoxGeometry(0.042, 0.042, Math.max(0.14, rL.z - zBar + 0.06)), darkMat, rL.x, yBar, (rL.z + zBar) * 0.5, this.turretGroup);
+        addPart(new THREE.BoxGeometry(0.042, 0.042, Math.max(0.14, rR.z - zBar + 0.06)), darkMat, rR.x, yBar, (rR.z + zBar) * 0.5, this.turretGroup);
       }
     }
 
@@ -7386,26 +7922,38 @@ export class Tank {
       'archer',
     ]);
     if (MODERN_ROOF_MG_TANKS.has(this.spec.id)) {
-      const rws = new THREE.Group();
-      rws.position.set(tHalfW * 0.44, roofY, tFrontZ * 0.12);
-      // Armored rotary base & dual yoke uprights
-      addPart(new THREE.CylinderGeometry(0.16, 0.2, 0.12, 8), darkMat, 0, 0.06, 0, rws);
-      addPart(new THREE.BoxGeometry(0.28, 0.22, 0.22), hullMat, 0, 0.2, -0.02, rws);
-      // Thermal / laser rangefinder optic pod
-      addPart(new THREE.BoxGeometry(0.16, 0.15, 0.24), darkMat, -0.2, 0.28, 0.04, rws);
-      addPart(new THREE.BoxGeometry(0.1, 0.08, 0.03), opticsMat, -0.2, 0.28, 0.17, rws);
-      // Heavy 12.7mm / 7.62mm receiver & ammo drum box
-      addPart(new THREE.BoxGeometry(0.13, 0.15, 0.46), darkMat, 0.04, 0.34, 0.06, rws);
-      addPart(new THREE.BoxGeometry(0.14, 0.2, 0.26), hullMat, 0.19, 0.3, 0.02, rws);
-      // Heavy barrel + perforated shroud + flash hider
-      addPart(new THREE.CylinderGeometry(0.034, 0.04, 0.34, 7), metalMat, 0.04, 0.34, 0.44, rws, Math.PI / 2);
-      addPart(new THREE.CylinderGeometry(0.019, 0.024, 0.92, 6), metalMat, 0.04, 0.34, 0.72, rws, Math.PI / 2);
-      addPart(new THREE.CylinderGeometry(0.03, 0.026, 0.11, 6), darkMat, 0.04, 0.34, 1.2, rws, Math.PI / 2);
-      this.turretGroup.add(rws);
+      const rwsHit =
+        raycastLocal(this.turretGroup, turretSolid, tHalfW * 0.38, tTopY, tFrontZ * 0.1, 0, -1, 0, 3.6) ||
+        raycastLocal(this.turretGroup, turretSolid, tHalfW * 0.24, tTopY, 0, 0, -1, 0, 3.6);
+      if (rwsHit) {
+        const rws = new THREE.Group();
+        rws.name = 'microDetail';
+        rws.position.set(rwsHit.x, rwsHit.y - 0.035, rwsHit.z);
+        // Armored rotary base & dual yoke uprights
+        addPart(new THREE.CylinderGeometry(0.17, 0.21, 0.14, 8), darkMat, 0, 0.05, 0, rws);
+        addPart(new THREE.BoxGeometry(0.28, 0.22, 0.22), hullMat, 0, 0.2, -0.02, rws);
+        // Thermal / laser rangefinder optic pod
+        addPart(new THREE.BoxGeometry(0.16, 0.15, 0.24), darkMat, -0.2, 0.28, 0.04, rws);
+        addPart(new THREE.BoxGeometry(0.1, 0.08, 0.03), opticsMat, -0.2, 0.28, 0.17, rws);
+        // Heavy 12.7mm / 7.62mm receiver & ammo drum box
+        addPart(new THREE.BoxGeometry(0.13, 0.15, 0.46), darkMat, 0.04, 0.34, 0.06, rws);
+        addPart(new THREE.BoxGeometry(0.14, 0.2, 0.26), hullMat, 0.19, 0.3, 0.02, rws);
+        // Heavy barrel + perforated shroud + flash hider
+        addPart(new THREE.CylinderGeometry(0.034, 0.04, 0.34, 7), metalMat, 0.04, 0.34, 0.44, rws, Math.PI / 2);
+        addPart(new THREE.CylinderGeometry(0.019, 0.024, 0.92, 6), metalMat, 0.04, 0.34, 0.72, rws, Math.PI / 2);
+        addPart(new THREE.CylinderGeometry(0.03, 0.026, 0.11, 6), darkMat, 0.04, 0.34, 1.2, rws, Math.PI / 2);
+        this.turretGroup.add(rws);
+      }
+      // Subtle meteorological crosswind sensor stalk on rear turret roof
+      const mastHit = raycastLocal(this.turretGroup, turretSolid, tHalfW * 0.22, tTopY, tRearZ * 0.65, 0, -1, 0, 3.6);
+      if (mastHit) {
+        addPart(new THREE.CylinderGeometry(0.018, 0.026, 0.36, 6), darkMat, mastHit.x, mastHit.y + 0.15, mastHit.z, this.turretGroup);
+        addPart(new THREE.CylinderGeometry(0.034, 0.034, 0.08, 6), metalMat, mastHit.x, mastHit.y + 0.34, mastHit.z, this.turretGroup);
+      }
     }
   }
 
-  destroy(crit: boolean): void {
+  destroy(crit: boolean, impulse?: TurretTossImpulse): void {
     if (!this.alive) return;
     this.alive = false;
     this.hp = 0;
@@ -7416,10 +7964,57 @@ export class Tank {
     this.c4iSpottedT = 0;
     this.hullMat.color.setRGB(0.12, 0.11, 0.1);
     if (this._lodMat) this._lodMat.color.setRGB(0.12, 0.11, 0.1);
-    if (!this.spec.turretless) {
-      this._turretVel = crit ? 15.5 : 4;
-      this._wreckTilt = crit ? 0.42 : 0.08;
+    const tankVx = impulse?.vx ?? Math.sin(this.heading) * this.speed;
+    const tankVz = impulse?.vz ?? Math.cos(this.heading) * this.speed;
+    this.deathVx = tankVx;
+    this.deathVz = tankVz;
+    this.deathCrit = crit;
+    if (!this.spec.turretless && this.spec.id !== DORA_TANK_ID && settings.physicsMode === 'max') {
+      this._turretLift = 0;
+      this._turretVel = 0;
+      this._wreckTilt = 0;
+      this._turretFlying = true;
+      this._turretSettled = false;
+      this._turretSquash = 0;
+      this.root.updateMatrixWorld(true);
+      this.turretGroup.getWorldPosition(this._turretWPos);
+      this.turretGroup.getWorldQuaternion(this._turretWQuat);
+      this._turretBaseQuat.copy(this._turretWQuat);
+
+      // Compute deterministic pseudo-random spread from tank state / provided seed so online peers match
+      const seed =
+        impulse?.seed ??
+        this.root.position.x * 13.73 + this.root.position.z * 7.19 + this.heading * 11.3 + (crit ? 3.1 : 1.3);
+      const r1 = Math.sin(seed * 1.13) * 0.5;
+      const r2 = Math.cos(seed * 1.79) * 0.5;
+      const r3 = Math.sin(seed * 2.41 + 1.2);
+      const mass = getTankMassTons(this.spec.id);
+      const massScale = clamp(1.08 - (mass - 20) / 210, 0.52, 1.05);
+      const spreadSpeed = (crit ? 6.2 : 2.9) * massScale;
+
+      this._turretWVel.set(
+        tankVx * 0.82 + r1 * spreadSpeed * 2.1,
+        (crit ? 15.8 : 7.6) * massScale,
+        tankVz * 0.82 + r2 * spreadSpeed * 2.1,
+      );
+      this._turretAngVel.set(
+        (crit ? 3.8 : 1.4) * (r2 * 1.8 + 0.65),
+        (crit ? 2.6 : 0.9) * r3,
+        (crit ? 4.4 : 1.6) * (r1 * 1.9 - 0.55),
+      );
+      this._turretHalfH = this.spec.id === 'maus' ? 0.9 : this.spec.id === 'wiesel1a4' ? 0.34 : 0.56;
+    } else if (!this.spec.turretless && this.spec.id !== DORA_TANK_ID) {
+      // 'min' physics mode: keep turret seated cleanly on the hull without physical toss
+      this._turretFlying = false;
+      this._turretSettled = false;
+      this._turretSquash = 0;
+      this._turretVel = 0;
+      this._turretLift = 0;
+      this._wreckTilt = crit ? 0.08 : 0.03;
     } else {
+      this._turretFlying = false;
+      this._turretSettled = false;
+      this._turretSquash = 0;
       this._turretVel = 0;
       this._wreckTilt = 0;
     }
@@ -7870,6 +8465,24 @@ export class Tank {
     this._turretLift = 0;
     this._turretVel = 0;
     this._wreckTilt = 0;
+    this._turretFlying = false;
+    this._turretSettled = false;
+    this._turretSquash = 0;
+    this._turretWVel.set(0, 0, 0);
+    this._turretAngVel.set(0, 0, 0);
+    if (this.turretGroup) {
+      this.turretGroup.scale.set(1, 1, 1);
+      this.turretGroup.position.set(0, this._turretBaseY, 0);
+      this.turretGroup.rotation.set(0, 0, 0);
+    }
+    this.vy = 0;
+    this.airborne = false;
+    this.deathVx = 0;
+    this.deathVz = 0;
+    this.deathCrit = false;
+    this._lastGroundedVy = 0;
+    this._hasGroundSample = false;
+    this._clearTrackRupture();
     this._galixAnimT = 0;
     this._overdriveEmitAcc = 0;
     this._shieldAnimT = 0;
@@ -7947,7 +8560,80 @@ export class Tank {
   }
 
   private _wreckFx(dt: number, fx: Particles | null): void {
-    if (this._turretVel !== 0 || this._turretLift > 0) {
+    // Physical 3D rigid-body flying turret toss (active only when physicsMode === 'max')
+    if (this._turretFlying) {
+      if (settings.physicsMode !== 'max') {
+        this._turretFlying = false;
+        this._turretSettled = false;
+        this._turretSquash = 0;
+        this._turretWVel.set(0, 0, 0);
+        this._turretAngVel.set(0, 0, 0);
+      } else if (dt > 0) {
+        const g = 19.6;
+        const airDrag = Math.exp(-0.18 * dt);
+        this._turretWVel.x *= airDrag;
+        this._turretWVel.z *= airDrag;
+        this._turretWVel.y -= g * dt;
+        this._turretWPos.addScaledVector(this._turretWVel, dt);
+
+        // True angular-velocity quaternion integration (no canned animations)
+        const omega = this._turretAngVel.length();
+        if (omega > 1e-4) {
+          _physVecB.copy(this._turretAngVel).divideScalar(omega);
+          _physQuatA.setFromAxisAngle(_physVecB, omega * dt);
+          this._turretWQuat.premultiply(_physQuatA).normalize();
+        }
+
+        const gy = this.world.heightAt(this._turretWPos.x, this._turretWPos.z) + this._turretHalfH * Math.max(0.76, 1 - this._turretSquash);
+        if (this._turretWPos.y <= gy) {
+          const imp = Math.abs(this._turretWVel.y);
+          this._turretWPos.y = gy;
+          // Squash / crumple turret slightly on ground impact
+          if (imp > 1.2) {
+            this._turretSquash = Math.min(0.18, this._turretSquash + clamp(imp * 0.011, 0.018, 0.085));
+          }
+          // Kick up dirt & dust cloud around impact site
+          if (fx && this.root.visible && imp > 1.4) {
+            const count = Math.min(18, Math.round(imp * 2.2));
+            for (let i = 0; i < count; i++) {
+              const ang = (i / count) * Math.PI * 2 + Math.random() * 0.45;
+              const spd = 1.6 + Math.random() * Math.min(8.5, imp * 1.15);
+              fx.emit({
+                x: this._turretWPos.x + Math.cos(ang) * 0.65,
+                y: gy - this._turretHalfH * 0.55,
+                z: this._turretWPos.z + Math.sin(ang) * 0.65,
+                vx: Math.cos(ang) * spd + this._turretWVel.x * 0.25,
+                vy: 1.4 + Math.random() * Math.min(6.0, imp * 0.72),
+                vz: Math.sin(ang) * spd + this._turretWVel.z * 0.25,
+                life: 0.9 + Math.random() * 0.9,
+                s0: 0.95,
+                s1: 3.6 + Math.random() * 2.2,
+                r: 0.36,
+                g: 0.31,
+                b: 0.23,
+                a: 0.58,
+                drag: 1.8,
+                grav: 7.5,
+              });
+            }
+          }
+          if (imp > 1.5) {
+            this._turretWVel.y = imp * 0.27;
+            this._turretWVel.x *= 0.58;
+            this._turretWVel.z *= 0.58;
+            // Ground friction & impact-driven tumble torque
+            this._turretAngVel.multiplyScalar(0.54);
+            this._turretAngVel.x += this._turretWVel.z * 0.22;
+            this._turretAngVel.z -= this._turretWVel.x * 0.22;
+          } else {
+            this._turretWVel.set(0, 0, 0);
+            this._turretAngVel.set(0, 0, 0);
+            this._turretFlying = false;
+            this._turretSettled = true;
+          }
+        }
+      }
+    } else if (this._turretVel !== 0 || this._turretLift > 0) {
       this._turretLift += this._turretVel * dt;
       this._turretVel -= 22 * dt;
       if (this._turretLift <= 0) {

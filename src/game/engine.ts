@@ -4655,6 +4655,14 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   const syncTankDiagram = (tk: Tank) => {
     const revived = tk.alive && (!lastDiagramAlive || tk.spec.id !== lastDiagramSpecId || (tk.hp >= tk.maxHp && lastDiagramHp < tk.maxHp * 0.99));
     if (revived) resetTankDiagramState(diagramState);
+    // Clear track and barrel damage highlights back to grey (0) once repair finishes
+    if (tk.alive && tk.immobT <= 0) {
+      diagramState.trackLeft = 0;
+      diagramState.trackRight = 0;
+    }
+    if (tk.alive && tk.gunDownT <= 0) {
+      diagramState.barrel = 0;
+    }
     lastDiagramAlive = tk.alive;
     lastDiagramSpecId = tk.spec.id;
     lastDiagramHp = tk.hp;
@@ -8239,7 +8247,11 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     if (!s.alive) {
       if (rig.tank.alive) {
         rig.tank.hp = 0;
-        rig.tank.destroy(false);
+        rig.tank.destroy(!!s.deathCrit, {
+          vx: s.deathVx,
+          vz: s.deathVz,
+          seed: s.x * 13.73 + s.z * 7.19 + s.heading * 11.3 + (s.deathCrit ? 3.1 : 1.3),
+        });
       }
     } else {
       if (!rig.tank.alive) {
@@ -8249,6 +8261,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       rig.tank.hp = s.hp;
       if (typeof s.immobT === 'number') {
         rig.tank.immobT = s.immobT > 0 ? Math.max(rig.tank.immobT, s.immobT) : rig.tank.immobT <= 0.45 ? 0 : rig.tank.immobT;
+        if (s.immobT > 0 && s.trackRuptureSide) {
+          rig.tank.applyTrackRuptureVisual(s.trackRuptureSide, s.trackRuptureZ ?? 0);
+        }
       }
       if (typeof s.gunDownT === 'number') {
         rig.tank.gunDownT = s.gunDownT > 0 ? Math.max(rig.tank.gunDownT, s.gunDownT) : rig.tank.gunDownT <= 0.45 ? 0 : rig.tank.gunDownT;

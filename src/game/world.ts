@@ -175,11 +175,12 @@ export function heightAt(x: number, z: number): number {
   const mTown = smooth(76, 142, Math.hypot(x - TOWN.x, z - TOWN.z));
   h = 6 + (h - 6) * mTown;
 
-  // Apply perimeter mountain rim AFTER spawn flattening so z = ±500 behind both spawns never drops into empty sky holes
+  // Apply tall perimeter mountain rim AFTER spawn flattening so z = ±500 behind both spawns rises sharply and prevents peeking over the edge
   const edgeDist = Math.max(Math.abs(x), Math.abs(z));
-  const rimSide = smooth(385, 500, Math.abs(x)) * 68;
-  const rimEnd = smooth(444, 500, Math.abs(z)) * 46;
-  const rimCorner = smooth(415, 500, edgeDist) * 28;
+  const ridgeNoise = 0.88 + fbm(x * 0.014 + 5.1, z * 0.014 + 8.7, 3) * 0.34;
+  const rimSide = smooth(368, 500, Math.abs(x)) * 126 * ridgeNoise;
+  const rimEnd = smooth(444, 500, Math.abs(z)) * 102 * ridgeNoise;
+  const rimCorner = smooth(396, 500, edgeDist) * 76 * ridgeNoise;
   h += Math.max(rimSide, rimEnd, rimCorner);
 
   return h;
@@ -744,33 +745,70 @@ export function createWorld(scene: THREE.Scene): GameWorld {
   terrain.receiveShadow = true;
   root.add(terrain);
 
-  // Seamless outer horizon skirt sealing the Hills perimeter from every angle (front, back, flanks)
+  // Seamless textured square outer horizon skirt strictly outside [-500, 500] so no untextured band enters the playable valley
   {
-    const outerGeo = new THREE.RingGeometry(WORLD_SIZE * 0.48, 2200, 64, 5);
-    outerGeo.rotateX(-Math.PI / 2);
-    const op = outerGeo.attributes.position;
-    for (let i = 0; i < op.count; i++) {
-      const ox = op.getX(i);
-      const oz = op.getZ(i);
-      const clampX = Math.max(-WORLD_SIZE * 0.5, Math.min(WORLD_SIZE * 0.5, ox));
-      const clampZ = Math.max(-WORLD_SIZE * 0.5, Math.min(WORLD_SIZE * 0.5, oz));
-      const edgeH = heightAt(clampX, clampZ);
-      const distOut = Math.hypot(ox - clampX, oz - clampZ);
-      const extraLift = smooth(0, 1400, distOut) * 34 + (fbm(ox * 0.0025, oz * 0.0025, 2) - 0.5) * 18;
-      op.setY(i, Math.max(edgeH - 4, edgeH * (1 - smooth(0, 420, distOut) * 0.35) + extraLift));
-    }
-    outerGeo.computeVertexNormals();
+    const half = WORLD_SIZE * 0.5;
+    const outerReach = 2200;
     const outerMat = new THREE.MeshStandardMaterial({
-      color: 0x626b54,
+      vertexColors: true,
+      map: grain,
+      bumpMap: grain,
+      bumpScale: 1.6,
       roughness: 1,
       metalness: 0,
       flatShading: true,
     });
-    const outerSkirt = new THREE.Mesh(outerGeo, outerMat);
-    outerSkirt.receiveShadow = false;
-    outerSkirt.matrixAutoUpdate = false;
-    outerSkirt.updateMatrix();
-    root.add(outerSkirt);
+    const grassHigh = new THREE.Color(0x6b7b38);
+    const rock = new THREE.Color(0x747067);
+    const ridgeMist = new THREE.Color(0x666d5e);
+    const colTmp = new THREE.Color();
+
+    const buildSkirtStrip = (
+      xMin: number,
+      xMax: number,
+      zMin: number,
+      zMax: number,
+      segX: number,
+      segZ: number,
+    ) => {
+      const geo = new THREE.PlaneGeometry(xMax - xMin, zMax - zMin, segX, segZ);
+      geo.rotateX(-Math.PI / 2);
+      geo.translate((xMin + xMax) * 0.5, 0, (zMin + zMax) * 0.5);
+      const op = geo.attributes.position;
+      const ocol = new Float32Array(op.count * 3);
+      const ouv = geo.attributes.uv;
+      for (let i = 0; i < op.count; i++) {
+        const ox = op.getX(i);
+        const oz = op.getZ(i);
+        const cx = Math.max(-half, Math.min(half, ox));
+        const cz = Math.max(-half, Math.min(half, oz));
+        const edgeH = heightAt(cx, cz);
+        const distOut = Math.hypot(ox - cx, oz - cz);
+        const ridge = smooth(0, 1100, distOut) * 62 + (fbm(ox * 0.0028 + 2.1, oz * 0.0028 + 4.3, 3) - 0.5) * 44 * smooth(0, 450, distOut);
+        const y = distOut < 0.01 ? edgeH - 0.35 : Math.max(edgeH - 2, edgeH + ridge);
+        op.setY(i, y);
+        ouv.setXY(i, (ox + outerReach) * 0.14, (oz + outerReach) * 0.14);
+        colTmp.copy(grassHigh).lerp(rock, Math.min(1, smooth(36, 95, y)));
+        colTmp.lerp(ridgeMist, smooth(120, 1600, distOut) * 0.52);
+        const j = 0.92 + hash2(Math.round(ox) + i, Math.round(oz) + 31) * 0.16;
+        ocol[i * 3] = colTmp.r * j;
+        ocol[i * 3 + 1] = colTmp.g * j;
+        ocol[i * 3 + 2] = colTmp.b * j;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(ocol, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, outerMat);
+      mesh.receiveShadow = false;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      root.add(mesh);
+    };
+
+    // 4 non-overlapping strips strictly surrounding [-half, half]
+    buildSkirtStrip(-outerReach, outerReach, half, outerReach, 48, 8); // North
+    buildSkirtStrip(-outerReach, outerReach, -outerReach, -half, 48, 8); // South
+    buildSkirtStrip(half, outerReach, -half, half, 8, 28); // East
+    buildSkirtStrip(-outerReach, -half, -half, half, 8, 28); // West
   }
 
   function addBox(

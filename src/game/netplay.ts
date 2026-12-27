@@ -200,6 +200,7 @@ export class RemoteTankRig {
     });
     this.tank.isPlayer = false;
     this.tank.isBot = false;
+    this.tank.isRemotePlayer = true;
     this.tank.name = info.nickname;
     addTarget(this.tank);
     this.plate = nameplate(info.nickname, info.team === localTeam);
@@ -229,7 +230,11 @@ export class RemoteTankRig {
         t.reset(target.x, target.z, target.heading, t.spec.id);
       } else if (!target.alive && t.alive) {
         t.hp = 0;
-        t.destroy(false);
+        t.destroy(!!target.deathCrit, {
+          vx: target.deathVx,
+          vz: target.deathVz,
+          seed: target.x * 13.73 + target.z * 7.19 + target.heading * 11.3 + (target.deathCrit ? 3.1 : 1.3),
+        });
       }
       t.matchKills = target.kills;
       t.matchDeaths = target.deaths;
@@ -238,6 +243,9 @@ export class RemoteTankRig {
         t.hp = target.hp;
         if (typeof target.immobT === 'number') {
           t.immobT = target.immobT > 0 ? Math.max(t.immobT, target.immobT) : t.immobT <= 0.45 ? 0 : t.immobT;
+          if (target.immobT > 0 && target.trackRuptureSide) {
+            t.applyTrackRuptureVisual(target.trackRuptureSide, target.trackRuptureZ ?? 0);
+          }
         }
         if (typeof target.gunDownT === 'number') {
           t.gunDownT = target.gunDownT > 0 ? Math.max(t.gunDownT, target.gunDownT) : t.gunDownT <= 0.45 ? 0 : t.gunDownT;
@@ -273,14 +281,19 @@ export class RemoteTankRig {
     t.heading = lerpAngle(t.heading, target.heading, kAng);
     t.turretYaw = lerpAngle(t.turretYaw, target.turretYaw, kAng);
     t.gunElev += (target.gunElev - t.gunElev) * kAng;
-    t.speed = 0;
-
-    // Re-apply the pose (turret rotation, suspension, ground contact).
-    t.update(0, { throttle: 0, steer: 0, brake: true }, null);
-    // With dt = 0 update() does not change the tilt, so align explicitly.
-    t.alignToGround();
+    // Re-apply pose; preserve airborne height and replicated pitch/roll when remote player is jumping off a hill
+    t.airborne = !!(target.alive && target.airborne);
+    t.speed = typeof target.speed === 'number' ? target.speed : 0;
+    if (t.airborne) {
+      if (typeof target.pitch === 'number') t._pitchUp += (target.pitch - t._pitchUp) * kAng;
+      if (typeof target.roll === 'number') t._rollLeftUp += (target.roll - t._rollLeftUp) * kAng;
+      t.update(0, { throttle: 0, steer: 0, brake: false }, null);
+    } else {
+      t.update(0, { throttle: 0, steer: 0, brake: true }, null);
+      t.alignToGround();
+    }
     t.updateTurret(0, t.turretYaw, t.gunElev);
-    // Step non-driving systems (APS cooldown, shield durations/pulse, wreck FX) with real dt.
+    // Step non-driving systems (APS cooldown, shield durations/pulse, track rupture pendulum, wreck FX) with real dt.
     t.stepRemoteSystems(dt, fx);
     t.root.updateMatrixWorld(true);
     this.syncPlate(this.localTeam, showEnemyMarkers);
@@ -369,6 +382,23 @@ export function readTankNetState(
     overdrive,
     immobT: tank.alive && tank.immobT > 0 ? Number(tank.immobT.toFixed(2)) : 0,
     gunDownT: tank.alive && tank.gunDownT > 0 ? Number(tank.gunDownT.toFixed(2)) : 0,
+    airborne: tank.alive && tank.airborne ? true : false,
+    pitch: Number(tank._pitchUp.toFixed(3)),
+    roll: Number(tank._rollLeftUp.toFixed(3)),
+    speed: Number(tank.speed.toFixed(2)),
+    ...(!tank.alive
+      ? {
+          deathVx: Number(tank.deathVx.toFixed(2)),
+          deathVz: Number(tank.deathVz.toFixed(2)),
+          deathCrit: tank.deathCrit,
+        }
+      : {}),
+    ...(tank.alive && tank.immobT > 0 && tank.trackRuptureSide !== 0
+      ? {
+          trackRuptureSide: tank.trackRuptureSide,
+          trackRuptureZ: Number(tank.trackRuptureZ.toFixed(2)),
+        }
+      : {}),
     ...(skinId ? { skinId } : {}),
     ...(cosmetics?.accessoryId ? { accessoryId: cosmetics.accessoryId } : {}),
     ...(cosmetics?.decalId ? { decalId: cosmetics.decalId } : {}),

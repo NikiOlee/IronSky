@@ -132,6 +132,7 @@ export interface GameSettings {
   hitcam: boolean;
   hints: boolean;
   winterMode: boolean;
+  physicsMode: 'max' | 'min';
   botSkill: number;
   voiceEnabled: boolean;
   voiceInputMode: 'vad' | 'ptt';
@@ -202,6 +203,7 @@ export const DEFAULTS: GameSettings = {
   hitcam: true,
   hints: true,
   winterMode: true,
+  physicsMode: 'max',
   botSkill: 1,
   voiceEnabled: true,
   voiceInputMode: 'vad',
@@ -233,6 +235,8 @@ try {
         }
       } else if (k === 'tutorial') {
         settings.tutorial = normalizeTutorialSettings(o.tutorial, DEFAULTS.tutorial);
+      } else if (k === 'physicsMode') {
+        settings.physicsMode = o.physicsMode === 'min' ? 'min' : 'max';
       } else if (k in DEFAULTS) (settings as unknown as Record<string, unknown>)[k] = o[k];
     }
   }

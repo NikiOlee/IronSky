@@ -237,6 +237,15 @@ function getLocalizedTabs(): Record<string, { label: string; items: SettingItem[
         { k: 'hitcam', t: 'check', l: t('setHitcam') },
         { k: 'hints', t: 'check', l: t('setHints') },
         { k: 'winterMode', t: 'check', l: t('setWinterMode') },
+        {
+          k: 'physicsMode',
+          t: 'select',
+          l: t('setPhysicsMode'),
+          opts: [
+            ['max', t('optPhysicsMax')],
+            ['min', t('optPhysicsMin')],
+          ],
+        },
         { k: 'botSkill', t: 'range', l: t('setBotSkill'), min: 0.4, max: 1.8, step: 0.05 },
       ],
     },

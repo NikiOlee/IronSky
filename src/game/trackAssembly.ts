@@ -53,6 +53,13 @@ export interface TrackScrollRef {
   sign: number;
   perimeter: number;
   anim?: TrackBeltAnim;
+  mesh?: THREE.Mesh;
+  trackX?: number;
+  trackWidth?: number;
+  beltMinY?: number;
+  beltMaxY?: number;
+  beltMinZ?: number;
+  beltMaxZ?: number;
 }
 
 export interface TrackWheelRef {
@@ -687,7 +694,19 @@ export function buildTankTracks(
     belt.position.set(tx, 0, 0);
     hullGroup.add(belt);
     const anim = createTrackBeltAnim(sideBeltGeo, contour, pointIndices, spec);
-    tracks.push({ tex, sign: sx, perimeter: contour.perimeter, anim });
+    tracks.push({
+      tex,
+      sign: sx,
+      perimeter: contour.perimeter,
+      anim,
+      mesh: belt,
+      trackX: spec.trackX,
+      trackWidth: spec.trackWidth,
+      beltMinY: contour.minY,
+      beltMaxY: contour.maxY,
+      beltMinZ: contour.minZ,
+      beltMaxZ: contour.maxZ,
+    });
 
     // Road wheels + articulated hull torsion arms
     for (const wz of spec.wheelPositionsZ) {
