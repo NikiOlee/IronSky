@@ -14,7 +14,7 @@ const nodemailer_1 = __importDefault(require("nodemailer"));
 const security_1 = require("./security");
 const tanksCatalog_1 = require("./tanksCatalog");
 (0, options_1.setGlobalOptions)({ region: 'europe-west1', maxInstances: 20 });
-const FIRESTORE_DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-warthunder-a74a5def-f923-4557-9b8f-a1e2f220865a';
+const FIRESTORE_DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-ironsky-e42ed3cd-b0e2-4e4b-beb8-9b6bebd90939';
 const app = (0, app_1.getApps)().length ? (0, app_1.getApps)()[0] : (0, app_1.initializeApp)();
 const db = FIRESTORE_DATABASE_ID && FIRESTORE_DATABASE_ID !== '(default)'
     ? (0, firestore_1.getFirestore)(app, FIRESTORE_DATABASE_ID)

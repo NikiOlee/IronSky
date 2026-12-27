@@ -10,7 +10,8 @@
     "serve": "npm run build && firebase emulators:start --only functions",
     "shell": "npm run build && firebase functions:shell",
     "deploy": "firebase deploy --only functions",
-    "setup-admins": "node scripts/setup-admins.mjs"
+    "setup-admins": "node scripts/setup-admins.mjs",
+    "migrate-firestore": "node scripts/migrate-firestore.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.0.2",

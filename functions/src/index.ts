@@ -28,7 +28,7 @@ import { SERVER_TANK_PRICES } from './tanksCatalog';
 setGlobalOptions({ region: 'europe-west1', maxInstances: 20 });
 
 const FIRESTORE_DATABASE_ID =
-  process.env.FIRESTORE_DATABASE_ID || 'ai-studio-warthunder-a74a5def-f923-4557-9b8f-a1e2f220865a';
+  process.env.FIRESTORE_DATABASE_ID || 'ai-studio-ironsky-e42ed3cd-b0e2-4e4b-beb8-9b6bebd90939';
 
 const app = getApps().length ? getApps()[0] : initializeApp();
 const db =

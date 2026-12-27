@@ -2,9 +2,9 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
-const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'tidy-rex-b91ww';
+const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'ironsky-eb32e';
 const DATABASE_ID =
-  process.env.FIRESTORE_DATABASE_ID || 'ai-studio-warthunder-a74a5def-f923-4557-9b8f-a1e2f220865a';
+  process.env.FIRESTORE_DATABASE_ID || 'ai-studio-ironsky-e42ed3cd-b0e2-4e4b-beb8-9b6bebd90939';
 
 const OWNER_NICKNAME = 'TheTrueAdmin';
 const INITIAL_ADMINS = ['ЗлойМандарин228', 'ItzPenguin'];
