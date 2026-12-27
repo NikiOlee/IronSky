@@ -514,11 +514,11 @@ function buildSchemaRepairPatch(raw: Record<string, unknown>, user?: User | null
   const rawOwned = Array.isArray(raw.ownedTanks)
     ? raw.ownedTanks.filter((x): x is string => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,40}$/.test(x))
     : [];
-  const cleanOwned = Array.from(new Set(rawOwned.length > 0 ? rawOwned : ['t55'])).slice(0, 30);
+  const cleanOwned = Array.from(new Set(rawOwned.length > 0 ? rawOwned : ['t55'])).slice(0, 60);
   if (
     !Array.isArray(raw.ownedTanks) ||
     raw.ownedTanks.length === 0 ||
-    raw.ownedTanks.length > 30 ||
+    raw.ownedTanks.length > 60 ||
     raw.ownedTanks.length !== cleanOwned.length ||
     raw.ownedTanks.some((x) => typeof x !== 'string' || !/^[a-zA-Z0-9_-]{1,40}$/.test(x))
   ) {
@@ -570,7 +570,7 @@ function normalizeProfileData(uid: string, raw: Record<string, unknown>): Player
   const rawOwned = Array.isArray(raw.ownedTanks)
     ? raw.ownedTanks.filter((x): x is string => typeof x === 'string')
     : [];
-  const ownedTanks = rawOwned.length > 0 ? Array.from(new Set(rawOwned)).slice(0, 30) : ['t55'];
+  const ownedTanks = rawOwned.length > 0 ? Array.from(new Set(rawOwned)).slice(0, 60) : ['t55'];
   const rawSelected = String(raw.selectedTankId || ownedTanks[0] || 't55');
   const selectedTankId = ownedTanks.includes(rawSelected) ? rawSelected : ownedTanks[0];
   const rawOwnedSkins = Array.isArray(raw.ownedSkins)
@@ -1318,7 +1318,7 @@ export async function saveSelectedTankToCloud(tankId: string): Promise<void> {
     updatedAt: serverTimestamp(),
   };
   if (!currentProfile.ownedTanks.includes(tankId)) {
-    if (getTankSpec(tankId).priceSilver <= 0 && currentProfile.ownedTanks.length < 30) {
+    if (getTankSpec(tankId).priceSilver <= 0 && currentProfile.ownedTanks.length < 60) {
       updates.ownedTanks = Array.from(new Set([...currentProfile.ownedTanks, tankId]));
     } else {
       return;
@@ -1389,8 +1389,8 @@ export async function purchaseTankViaServer(tankId: string): Promise<{
   if (fresh.ownedTanks.includes(tankId)) {
     throw new Error(t('storeErrAlreadyOwned'));
   }
-  if (fresh.ownedTanks.length >= 30) {
-    throw new Error(t('storeErrAdminLimit'));
+  if (fresh.ownedTanks.length >= 60) {
+    throw new Error(t('storeErrGarageLimit', { max: 60 }));
   }
   if (fresh.money < spec.priceSilver) {
     throw new Error(t('storeErrNoSilver'));
@@ -1402,7 +1402,7 @@ export async function purchaseTankViaServer(tankId: string): Promise<{
     delete repairPatch.emailVerified;
   }
   const nextMoney = Math.max(0, Math.floor(fresh.money - spec.priceSilver));
-  const nextOwned = Array.from(new Set([...fresh.ownedTanks, tankId])).slice(0, 30);
+  const nextOwned = Array.from(new Set([...fresh.ownedTanks, tankId])).slice(0, 60);
   const updatePayload = {
     ...repairPatch,
     money: nextMoney,
@@ -2225,8 +2225,8 @@ export async function runAdminCommand(payload: {
         const artyList = getVehiclesByCategory('artillery');
         for (const arty of artyList) {
           if (!nextOwnedTanks.includes(arty.id)) {
-            if (nextOwnedTanks.length >= 30) {
-              throw new Error(t('storeErrAdminLimit'));
+            if (nextOwnedTanks.length >= 60) {
+              throw new Error(t('storeErrGarageLimit', { max: 60 }));
             }
             nextOwnedTanks.push(arty.id);
           }
@@ -2237,8 +2237,8 @@ export async function runAdminCommand(payload: {
           throw new Error(t('storeErrUnknownTankId'));
         }
         if (!nextOwnedTanks.includes(tankId)) {
-          if (nextOwnedTanks.length >= 30) {
-            throw new Error(t('storeErrAdminLimit'));
+          if (nextOwnedTanks.length >= 60) {
+            throw new Error(t('storeErrGarageLimit', { max: 60 }));
           }
           nextOwnedTanks.push(tankId);
         }

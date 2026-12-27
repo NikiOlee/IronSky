@@ -306,7 +306,7 @@ service cloud.firestore {
         && data.selectedTankId.matches('^[a-zA-Z0-9_-]+$')
         && data.ownedTanks is list
         && data.ownedTanks.size() >= 1
-        && data.ownedTanks.size() <= 30
+        && data.ownedTanks.size() <= 60
         && data.ownedTanks[0] is string
         && (data.selectedTankId in data.ownedTanks)
         && isValidStats(data.stats)
@@ -712,7 +712,7 @@ service cloud.firestore {
             && incoming().level is int && incoming().level >= 1 && incoming().level <= 100
             && incoming().get('xp', 0) is int && incoming().get('xp', 0) >= 0 && incoming().get('xp', 0) <= 1000000000
             && incoming().selectedTankId is string && incoming().selectedTankId.size() >= 1 && incoming().selectedTankId.size() <= 40 && incoming().selectedTankId.matches('^[a-zA-Z0-9_-]+$')
-            && incoming().ownedTanks is list && incoming().ownedTanks.size() >= 1 && incoming().ownedTanks.size() <= 30 && incoming().ownedTanks[0] is string && (incoming().selectedTankId in incoming().ownedTanks)
+            && incoming().ownedTanks is list && incoming().ownedTanks.size() >= 1 && incoming().ownedTanks.size() <= 60 && incoming().ownedTanks[0] is string && (incoming().selectedTankId in incoming().ownedTanks)
             && isValidStats(incoming().stats)
             && incoming().settings is map && incoming().settings.keys().size() <= 60
             && incoming().diff(existing()).addedKeys().hasOnly(['uid', 'role', 'emailVerified', 'nicknameLower', 'banned', 'money', 'level', 'xp', 'ownedTanks', 'selectedTankId', 'stats', 'settings', 'createdAt', 'updatedAt'])
@@ -737,7 +737,7 @@ service cloud.firestore {
             && (!incoming().diff(existing()).affectedKeys().hasAny(['money']) || (incoming().money is int && incoming().money >= 0 && incoming().money <= (existing().get('money', 0) is number ? (existing().get('money', 0) > 100000000 ? existing().get('money', 0) + 1000000 : 100000000) : 100000000)))
             && (!incoming().diff(existing()).affectedKeys().hasAny(['level']) || (incoming().level is int && incoming().level >= 1 && incoming().level <= 100))
             && (!incoming().diff(existing()).affectedKeys().hasAny(['xp']) || (incoming().xp is int && incoming().xp >= 0 && incoming().xp <= 1000000000))
-            && (!incoming().diff(existing()).affectedKeys().hasAny(['selectedTankId', 'ownedTanks']) || (incoming().selectedTankId is string && incoming().selectedTankId.size() >= 1 && incoming().selectedTankId.size() <= 40 && incoming().selectedTankId.matches('^[a-zA-Z0-9_-]+$') && incoming().ownedTanks is list && incoming().ownedTanks.size() >= 1 && incoming().ownedTanks.size() <= 30 && incoming().ownedTanks[0] is string && (incoming().selectedTankId in incoming().ownedTanks)))
+            && (!incoming().diff(existing()).affectedKeys().hasAny(['selectedTankId', 'ownedTanks']) || (incoming().selectedTankId is string && incoming().selectedTankId.size() >= 1 && incoming().selectedTankId.size() <= 40 && incoming().selectedTankId.matches('^[a-zA-Z0-9_-]+$') && incoming().ownedTanks is list && incoming().ownedTanks.size() >= 1 && incoming().ownedTanks.size() <= 60 && incoming().ownedTanks[0] is string && (incoming().selectedTankId in incoming().ownedTanks)))
             && (!incoming().diff(existing()).affectedKeys().hasAny(['ownedSkins']) || (incoming().ownedSkins is list && incoming().ownedSkins.size() >= 1 && incoming().ownedSkins.size() <= 100 && (!('bee' in incoming().ownedSkins) || ('bee' in existing().get('ownedSkins', [])))))
             && (!incoming().diff(existing()).affectedKeys().hasAny(['equippedSkins']) || (incoming().equippedSkins is map && incoming().equippedSkins.keys().size() <= 40))
             && (!incoming().diff(existing()).affectedKeys().hasAny(['stats']) || isValidStats(incoming().stats))
@@ -819,7 +819,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['money', 'level', 'xp', 'ownedTanks', 'selectedTankId', 'stats', 'updatedAt'])
             && incoming().money is int && incoming().money >= 0
             && incoming().level is int && incoming().level >= 1 && incoming().level <= 100
-            && incoming().ownedTanks is list && incoming().ownedTanks.size() >= 1 && incoming().ownedTanks.size() <= 30
+            && incoming().ownedTanks is list && incoming().ownedTanks.size() >= 1 && incoming().ownedTanks.size() <= 60
             && incoming().selectedTankId is string && (incoming().selectedTankId in incoming().ownedTanks)
             && isValidStats(incoming().stats)
             && (
