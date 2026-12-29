@@ -425,6 +425,9 @@ export function readShotNetData(shot: {
   maxFlightTime?: number;
   customGravity?: number;
   pinpoint?: boolean;
+  ignorePassiveProtection?: boolean;
+  slowDuration?: number;
+  slowFactor?: number;
 }): ShotNetData {
   return {
     x: shot.pos.x,
@@ -449,6 +452,9 @@ export function readShotNetData(shot: {
     maxFlightTime: shot.maxFlightTime,
     customGravity: shot.customGravity,
     pinpoint: shot.pinpoint,
+    ignorePassiveProtection: shot.ignorePassiveProtection,
+    slowDuration: shot.slowDuration,
+    slowFactor: shot.slowFactor,
     kind: 'ballistic',
   };
 }
@@ -581,6 +587,9 @@ export function shotFromNetData(data: ShotNetData, isMg: boolean) {
     splashRadius: data.splashRadius,
     maxFlightTime: data.maxFlightTime,
     customGravity: data.customGravity,
+    ignorePassiveProtection: data.ignorePassiveProtection,
+    slowDuration: data.slowDuration,
+    slowFactor: data.slowFactor,
     isMg,
   };
 }

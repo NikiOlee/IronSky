@@ -520,6 +520,10 @@ export function createUI(h: UIHandlers) {
     if (bNew) bNew.textContent = t('btnNewBattle');
     const bHangar = $('bHangar');
     if (bHangar) bHangar.textContent = t('btnHangar');
+    const bAirfield = $('bAirfield');
+    if (bAirfield) bAirfield.textContent = t('btnAirfield');
+    const bHangarToAirfield = $('bHangarToAirfield');
+    if (bHangarToAirfield) bHangarToAirfield.textContent = t('btnAirfield');
     const bSkins = $('bSkins');
     if (bSkins) bSkins.textContent = t('btnSkins');
     const bSet = $('bSet');
@@ -1626,7 +1630,11 @@ export function createUI(h: UIHandlers) {
     | 'bmpt_ataka_atgm'
     | 'bmpt_suppress_barrage'
     | 'vt12_twin_salvo'
-    | 'vt12_drive_boost';
+    | 'vt12_drive_boost'
+    | 'angling_passive'
+    | 'krupp_steel_passive'
+    | 'tiger1_apcr'
+    | 'tiger2_suppress_he';
 
   const ABILITY_SVGS: Record<AbilityIconId, string> = {
     trophy_aps:
@@ -1709,6 +1717,14 @@ export function createUI(h: UIHandlers) {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h14M3 16h14"/><path d="m15 5 5 3-5 3M15 13l5 3-5 3"/></svg>',
     vt12_drive_boost:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 5-5-5-5M11 17l5-5-5-5M18 17l3-5-3-5"/></svg>',
+    angling_passive:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v6c0 4.5 3.4 7.8 8 9 4.6-1.2 8-4.5 8-9V7z"/><path d="m7 14 10-4"/></svg>',
+    krupp_steel_passive:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v6c0 5.2 3.8 8.8 9 10 5.2-1.2 9-4.8 9-10V6z"/><path d="M12 6v12M7 10h10"/></svg>',
+    tiger1_apcr:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h14"/><path d="m14 8 7 4-7 4z"/><path d="M5 7l2 2M5 17l2-2"/></svg>',
+    tiger2_suppress_he:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg>',
   };
 
   interface HangarAbilityCard {
@@ -1817,6 +1833,24 @@ export function createUI(h: UIHandlers) {
         badge: t('hangarAbBadgePassive'),
         desc: t('hangarAbAutoloaderDesc', { sec: spec.reload.toFixed(1) }),
         accent: 'amber',
+      });
+    }
+    if (spec.anglingPassive) {
+      passiveCards.push({
+        icon: 'angling_passive',
+        title: t('hangarAbAnglingTitle'),
+        badge: t('hangarAbBadgePassive'),
+        desc: t('hangarAbAnglingDesc'),
+        accent: 'emerald',
+      });
+    }
+    if (spec.kruppSteelPassive) {
+      passiveCards.push({
+        icon: 'krupp_steel_passive',
+        title: t('hangarAbKruppTitle'),
+        badge: t('hangarAbBadgePassive'),
+        desc: t('hangarAbKruppDesc'),
+        accent: 'cyan',
       });
     }
     if (spec.ambushStealth) {
@@ -2128,6 +2162,24 @@ export function createUI(h: UIHandlers) {
             badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
             desc: t('hangarAbVt12DriveDesc'),
             accent: 'emerald',
+          });
+          break;
+        case 'tiger1_apcr':
+          activeCards.push({
+            icon: 'tiger1_apcr',
+            title: t('hangarAbTiger1ApcrTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbTiger1ApcrDesc'),
+            accent: 'amber',
+          });
+          break;
+        case 'tiger2_suppress_he':
+          activeCards.push({
+            icon: 'tiger2_suppress_he',
+            title: t('hangarAbTiger2SuppressTitle'),
+            badge: t('hangarAbBadgeKeyCd', { key: keyStr, cd: ab.cooldown }),
+            desc: t('hangarAbTiger2SuppressDesc'),
+            accent: 'cyan',
           });
           break;
       }

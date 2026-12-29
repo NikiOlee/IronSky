@@ -132,6 +132,8 @@ test('Tank model names remain canonical while roles, countries, and descriptions
     'M50 Ontos',
     'M60A3 Patton',
     'Т-62М',
+    'Tiger I',
+    'Tiger II',
     'Т-72Б3',
     'Противотанковая САУ',
     'Leopard 2A4',

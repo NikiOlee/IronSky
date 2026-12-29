@@ -736,19 +736,24 @@ describe('SPG Artillery abilities, HE splash, ambush stealth, solver & bot pool'
     // Wiesel 1A4
     const wiesel = getTankSpec('wiesel1a4');
     assert.equal(wiesel.priceSilver, 550);
+    assert.equal(wiesel.reload, 5);
     assert.equal(wiesel.magazine?.capacity, 8);
-    assert.equal(wiesel.ambushStealth, true);
+    assert.equal(wiesel.magazine?.reload, 5);
+    assert.ok(!wiesel.ambushStealth);
     const wAb = createAbilityState();
     assert.equal(isWieselDashActive(wAb, wiesel.ability), false);
     const wRes = activateAbility(wAb, wiesel.ability);
     assert.equal(wRes.activated, true);
-    assert.equal(wRes.spawnSmoke, true);
+    assert.equal(wRes.spawnSmoke, false);
     assert.equal(isWieselDashActive(wAb, wiesel.ability), true);
     assert.ok(getOverdriveMultipliers(wAb, wiesel.ability).speedMult > 1.5);
 
     // M50 Ontos
     const ontos = getTankSpec('m50ontos');
     assert.equal(ontos.priceSilver, 750);
+    assert.equal(ontos.gunDamage, 30);
+    assert.equal(ontos.damage.front, 30);
+    assert.equal(ontos.damage.sideRear, 30);
     assert.equal(ontos.magazine?.capacity, 6);
     const oAb = createAbilityState();
     assert.equal(activateAbility(oAb, ontos.ability).primed, true);

@@ -19,6 +19,9 @@ export interface ShellInfo {
   ignoreAps?: boolean;
   isHe?: boolean;
   heavyCaliber130?: boolean;
+  ignorePassiveProtection?: boolean;
+  slowDuration?: number;
+  slowFactor?: number;
 }
 
 export type HitPart = 'hull' | 'turret' | 'trackL' | 'trackR' | 'barrel' | 'fuel';
@@ -77,6 +80,7 @@ export function resolveHit(
   speed: number,
   zone?: string,
   spec: TankSpec = getTankSpec('t55'),
+  targetSpeed = 0,
 ): HitResolution {
   const muzzleV = shell.muzzleVelocity || spec.muzzleVelocity;
   const maxPen = shell.penetrationMm ?? spec.penetrationMm;
@@ -178,13 +182,19 @@ export function resolveHit(
   const heOpenTopMult = shell.isHe && spec.openTopHeMult ? spec.openTopHeMult : 1;
   const heavyCritMult = isHeavy130 ? 1.12 : 1;
 
+  const bypassPassive = Boolean(shell.ignorePassiveProtection);
+  const anglingMult =
+    !bypassPassive && spec.anglingPassive && part === 'hull' && Math.abs(targetSpeed) <= 2.8 ? 0.85 : 1;
+  const kruppFrontMult = !bypassPassive && spec.kruppSteelPassive && part === 'hull' && isFront ? 0.75 : 1;
+  const kruppRearMult = spec.kruppSteelPassive && isRear ? 1.15 : 1;
+
   // Frontal penetration: reduced by target's frontal armor protection
   if (isFront) {
-    const rawFrontDmg = computeFrontDamage(baseGunDamage, maxPen, spec);
-    const scaledFront = Math.round(rawFrontDmg * heOpenTopMult * heavyCritMult);
+    const rawFrontDmg = bypassPassive ? Math.round(baseGunDamage) : computeFrontDamage(baseGunDamage, maxPen, spec);
+    const scaledFront = Math.round(rawFrontDmg * heOpenTopMult * heavyCritMult * anglingMult * kruppFrontMult);
     const frontDmg = turretMult < 1 ? Math.max(8, Math.round(scaledFront * turretMult)) : scaledFront;
     return {
-      result: isHeavy130 ? 'crit' : 'pen',
+      result: isHeavy130 || bypassPassive ? 'crit' : 'pen',
       damage: frontDmg,
       base,
       effective,
@@ -196,10 +206,10 @@ export function resolveHit(
 
   // Side / rear / roof penetration: full base damage from the attacker's gun (boosted on fragile SPG flanks & open-top HE, reduced on unmanned turrets)
   const flankMult = !isTop || isRear ? (spec.sideRearDamageMult ?? 1) : 1;
-  const rawSideDmg = Math.round(baseGunDamage * flankMult * heOpenTopMult * heavyCritMult);
+  const rawSideDmg = Math.round(baseGunDamage * flankMult * heOpenTopMult * heavyCritMult * anglingMult * kruppRearMult);
   const finalDmg = turretMult < 1 ? Math.max(10, Math.round(rawSideDmg * turretMult)) : rawSideDmg;
   return {
-    result: isHeavy130 ? 'crit' : 'pen',
+    result: isHeavy130 || bypassPassive ? 'crit' : 'pen',
     damage: finalDmg,
     base,
     effective,

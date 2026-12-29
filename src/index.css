@@ -11894,3 +11894,294 @@ body.winter-mode .sb-close-btn:hover {
   color: #fff3df;
 }
 
+/* ==== AIRFIELD & FIRST AVIATION (AN-2) ==== */
+.menu-rail-left .menu-edge-btn.airfield-edge {
+  border-left: 3px solid #e08e26 !important;
+  color: #f3e6cf !important;
+}
+
+.hangar-cat-tab.airfield-tab {
+  border-color: #e08e26;
+  color: #f3d29b;
+}
+
+body.aviation-active #hud,
+body.aviation-active #mainPanel,
+body.aviation-active #hangarScreen,
+body.aviation-active #matchSelectScreen {
+  display: none !important;
+}
+
+#airfieldScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  padding: 18px 22px;
+}
+
+#airfieldScreen.hidden,
+#aviationHud.hidden {
+  display: none !important;
+}
+
+.airfield-body {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  flex: 1;
+  pointer-events: none;
+}
+
+.airfield-card {
+  width: min(370px, 92vw);
+  background: rgba(24, 26, 29, 0.92);
+  border: 1px solid #3c424b;
+  border-left: 3px solid #e08e26;
+  border-radius: 3px;
+  padding: 16px 18px;
+  color: #eef1f4;
+  pointer-events: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.airfield-card-head h3 {
+  margin: 0 0 2px;
+  font-size: 20px;
+  letter-spacing: 0.6px;
+  color: #ffffff;
+}
+
+.airfield-desc {
+  margin: 10px 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #c7ced6;
+}
+
+.airfield-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.af-stat {
+  background: #24282e;
+  border: 1px solid #343a43;
+  border-radius: 2px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.af-stat-wide {
+  grid-column: span 2;
+}
+
+.af-stat span {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #9aa4b0;
+}
+
+.af-stat b {
+  font-size: 13px;
+  color: #f4f6f8;
+}
+
+.airfield-controls {
+  background: #1c2025;
+  border: 1px solid #323841;
+  border-radius: 2px;
+  padding: 8px 10px;
+  margin-bottom: 14px;
+}
+
+.af-ctl-title {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #e08e26;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+.af-ctl-body {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #cfd6de;
+}
+
+.airfield-fly-btn {
+  width: 100%;
+  background: #e08e26 !important;
+  border: 1px solid #f2a94b !important;
+  border-radius: 3px !important;
+  color: #181a1d !important;
+  font-weight: 800;
+  font-size: 13.5px;
+  letter-spacing: 0.8px;
+  padding: 11px 14px;
+  cursor: pointer;
+}
+
+.airfield-fly-btn:hover {
+  background: #efa03c !important;
+}
+
+#aviationHud {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  pointer-events: none;
+  font-family: inherit;
+}
+
+.av-crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid rgba(255, 226, 152, 0.9);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+.av-top-bar {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.av-beta-badge {
+  background: rgba(24, 26, 29, 0.9);
+  border: 1px solid #e08e26;
+  border-radius: 2px;
+  color: #ffd27a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  padding: 6px 10px;
+}
+
+.av-score {
+  background: rgba(24, 26, 29, 0.9);
+  border: 1px solid #3c424b;
+  border-radius: 2px;
+  color: #f3f5f8;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 14px;
+  letter-spacing: 0.5px;
+}
+
+.av-exit-btn {
+  pointer-events: auto;
+  background: #24282e !important;
+  border: 1px solid #48515c !important;
+  border-radius: 3px !important;
+  color: #e6ebf0 !important;
+  font-size: 11.5px;
+  padding: 6px 12px;
+}
+
+.av-respawn {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(24, 26, 29, 0.94);
+  border: 1px solid #e08e26;
+  border-radius: 3px;
+  color: #ffd27a;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 10px 18px;
+}
+
+.av-respawn.hidden {
+  display: none !important;
+}
+
+.av-bottom-left {
+  position: absolute;
+  left: 18px;
+  bottom: 34px;
+  width: 240px;
+  background: rgba(24, 26, 29, 0.9);
+  border: 1px solid #3c424b;
+  border-radius: 2px;
+  padding: 8px 10px;
+}
+
+.av-hp-track {
+  width: 100%;
+  height: 8px;
+  background: #24282e;
+  border-radius: 2px;
+  overflow: hidden;
+  margin-bottom: 5px;
+}
+
+.av-hp-fill {
+  height: 100%;
+  background: #e08e26;
+  transition: width 0.08s linear;
+}
+
+.av-telemetry-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #e1e6ec;
+}
+
+.av-bottom-right {
+  position: absolute;
+  right: 18px;
+  bottom: 34px;
+  display: flex;
+  gap: 8px;
+}
+
+.av-gauge {
+  background: rgba(24, 26, 29, 0.9);
+  border: 1px solid #3c424b;
+  border-left: 2px solid #e08e26;
+  border-radius: 2px;
+  color: #f4f6f8;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 11px;
+  min-width: 78px;
+  text-align: right;
+}
+
+.av-controls-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: rgba(242, 245, 248, 0.9);
+  background: rgba(24, 26, 29, 0.78);
+  border: 1px solid rgba(60, 66, 75, 0.7);
+  border-radius: 2px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+

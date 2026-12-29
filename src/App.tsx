@@ -537,6 +537,9 @@ export default function App() {
               <button type="button" id="bHangar" className="btn menu-edge-btn primary-edge">
                 АНГАР
               </button>
+              <button type="button" id="bAirfield" className="btn menu-edge-btn airfield-edge">
+                АЭРОДРОМ
+              </button>
               <button type="button" id="bSkins" className="btn menu-edge-btn">
                 СКИНЫ
               </button>
@@ -658,6 +661,9 @@ export default function App() {
                 <button type="button" id="bHangarTabArtillery" className="hangar-cat-tab">
                   АРТИЛЛЕРИЯ
                 </button>
+                <button type="button" id="bHangarToAirfield" className="hangar-cat-tab airfield-tab">
+                  АЭРОДРОМ
+                </button>
               </div>
             </div>
             <div className="hangar-top-actions">
@@ -720,6 +726,92 @@ export default function App() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+
+        <div id="airfieldScreen" className="hidden" data-testid="airfield-screen">
+          <div className="hangar-top">
+            <div className="hangar-title-wrap">
+              <div className="hangar-title-block">
+                <h2 id="afTitle" className="hangar-title">АЭРОДРОМ</h2>
+                <div id="afSub" className="hangar-sub">ПЕРВАЯ АВИАЦИЯ</div>
+              </div>
+            </div>
+            <div className="hangar-top-actions">
+              <button type="button" id="bAirfieldBack" className="btn dim hangar-back-btn">
+                НАЗАД
+              </button>
+            </div>
+          </div>
+          <div className="airfield-body">
+            <div className="airfield-card">
+              <div className="airfield-card-head">
+                <h3 id="afPlaneName">Ан-2 «Кукурузник»</h3>
+                <div id="afPlaneRole" className="hangar-info-role">Лёгкий биплан · Бета</div>
+              </div>
+              <p id="afPlaneDesc" className="airfield-desc">
+                Неспешный пропеллерный биплан с двумя крыльевыми пулемётами и постоянным видом от третьего лица.
+              </p>
+              <div className="airfield-stats">
+                <div className="af-stat">
+                  <span id="afStatSpeedLbl">Макс. скорость</span>
+                  <b>70 км/ч</b>
+                </div>
+                <div className="af-stat">
+                  <span id="afStatDmgLbl">Урон пулемёта</span>
+                  <b>8 HP</b>
+                </div>
+                <div className="af-stat">
+                  <span id="afStatRateLbl">Интервал выстрела</span>
+                  <b>0.4 с</b>
+                </div>
+                <div className="af-stat">
+                  <span id="afStatCamLbl">Камера</span>
+                  <b id="afStatCamVal">Только 3-е лицо</b>
+                </div>
+                <div className="af-stat af-stat-wide">
+                  <span id="afStatModeLbl">Режим</span>
+                  <b id="afStatModeVal">10×10 Бета (без победы)</b>
+                </div>
+              </div>
+              <div className="airfield-controls">
+                <div id="afControlsTitle" className="af-ctl-title">Управление в полёте</div>
+                <div id="afControlsBody" className="af-ctl-body">
+                  Мышь назад — вверх · Мышь вперёд — вниз · W/S — газ/тормоз · A/D — поворот · ЛКМ — огонь · ПКМ — зум
+                </div>
+              </div>
+              <button type="button" id="bAirfieldFly" className="btn airfield-fly-btn">
+                В ПОЛЁТ (БЕТА 10×10)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="aviationHud" className="hidden" data-testid="aviation-hud">
+          <div className="av-crosshair" />
+          <div className="av-top-bar">
+            <div id="avBetaBadge" className="av-beta-badge">БЕТА · БЕЗ ПОБЕДЫ · 10×10</div>
+            <div id="avTeamScore" className="av-score">10/10 (0) VS 10/10 (0)</div>
+            <button type="button" id="bAviationExit" className="btn dim av-exit-btn">
+              НА АЭРОДРОМ
+            </button>
+          </div>
+          <div id="avRespawnBanner" className="av-respawn hidden" />
+          <div className="av-bottom-left">
+            <div className="av-hp-track">
+              <div id="avHpFill" className="av-hp-fill" style={{ width: '100%' }} />
+            </div>
+            <div className="av-telemetry-row">
+              <span id="avHpVal">120 / 120</span>
+              <span id="avPlayerKd">Фраги: 0 · Потери: 0</span>
+            </div>
+          </div>
+          <div className="av-bottom-right">
+            <div id="avSpeedVal" className="av-gauge">54 км/ч</div>
+            <div id="avAltVal" className="av-gauge">54 м</div>
+          </div>
+          <div id="avControlsHint" className="av-controls-hint">
+            Мышь назад↑ / вперёд↓ · W/S скорость · A/D поворот · ЛКМ огонь · ПКМ зум · ESC выход
           </div>
         </div>
 

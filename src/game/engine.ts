@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createWorld, type GameWorld } from './world';
+import { createAviationController } from './aviationController';
 import { createCityWorld } from './city';
 import { createLondonWorld, type LondonWorld } from './london';
 import { createParisWorld } from './paris';
@@ -658,6 +659,21 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   let cachedSceneEnv: THREE.Texture | null = scene.environment;
   let idleFrames = 0;
   let hangarOpen = false;
+  const aviation = createAviationController({
+    renderer,
+    camera,
+    isSoftwareGl,
+    getPlayerName: () => getPlayerTankDisplayName() || 'Пилот',
+    onExitToMenu: () => {
+      hangarOpen = false;
+      state = 'menu';
+      ui.show('main');
+      applyMenuShowcaseLook();
+      camera.fov = 48;
+      camera.updateProjectionMatrix();
+      menuCamera(0);
+    },
+  });
   let suppressCamoRefresh = false;
   let battleStarted = false;
   let currentModeId = DEFAULT_MODE_ID;
@@ -2011,6 +2027,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     const wasMatchEnded = matchEnded;
     state = 'menu';
     hangarOpen = false;
+    if (aviation.isAirfieldOpen() || aviation.isFlightActive()) {
+      aviation.stopFlight(false);
+    }
     idleFrames = 0;
     hideCutsceneOverlay();
     cutsceneActive = false;
@@ -3126,7 +3145,6 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       audio.play('dm63', tank.root.position, 0.68, true);
       showMsg(t('msgVt12SalvoPrimed'), '#ff9c42');
     } else if (res.type === 'wiesel_dash_smoke') {
-      spawnGalixSmokeEffect(tank);
       audio.play('galix', tank.root.position, 0.8, true);
       showMsg(t('msgWieselDashActivated'), '#78f0ff');
     } else if (res.type === 'strv_siege_mode') {
@@ -3135,6 +3153,12 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     } else if (res.type === 'ambush_ap' && res.primed) {
       audio.play('dm63', tank.root.position, 0.65, true);
       showMsg(t('msgAmbushApPrimed'), '#ffd27a');
+    } else if (res.type === 'tiger1_apcr' && res.primed) {
+      audio.play('dm63', tank.root.position, 0.65, true);
+      showMsg(t('msgTiger1ApcrPrimed'), '#ffd27a');
+    } else if (res.type === 'tiger2_suppress_he' && res.primed) {
+      audio.play('dm63', tank.root.position, 0.7, true);
+      showMsg(t('msgTiger2SuppressPrimed'), '#ff9c42');
     } else if (
       res.primed &&
       (res.type === 'coalition_barrage' || res.type === 'archer_mrsi' || res.type === 'paladin_excalibur')
@@ -3572,6 +3596,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
       gcon.toggle();
       return;
     }
+    if (aviation.isFlightActive() || aviation.isAirfieldOpen()) return;
     if (consoleOpen) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) {
       if (state === 'play') e.preventDefault();
@@ -4052,7 +4077,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   function activePlayerMuzzleVelocity(): number {
     if (
       tank.abilityState?.primed &&
-      (tank.stats.ability?.type === 'dm63_apfsds' || tank.stats.ability?.type === 'ambush_ap')
+      (tank.stats.ability?.type === 'dm63_apfsds' ||
+        tank.stats.ability?.type === 'ambush_ap' ||
+        tank.stats.ability?.type === 'tiger1_apcr')
     ) {
       return Math.max(tank.stats.muzzleVelocity, tank.stats.ability.velocityBoost ?? 1160);
     }
@@ -5093,7 +5120,9 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
           abSpec.type === 'ambush_ap' ||
           abSpec.type === 'coalition_barrage' ||
           abSpec.type === 'archer_mrsi' ||
-          abSpec.type === 'paladin_excalibur') &&
+          abSpec.type === 'paladin_excalibur' ||
+          abSpec.type === 'tiger1_apcr' ||
+          abSpec.type === 'tiger2_suppress_he') &&
         abSt.primed
       ) {
         abMode = 'primed';
@@ -5134,7 +5163,11 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
                       ? t('hudAbilityTrophyReflect', { key: abKeyStr })
                       : abSpec.type === 'ambush_ap'
                         ? t('hudAbilityAmbushAp', { key: abKeyStr })
-                        : abSpec.type === 'coalition_barrage'
+                        : abSpec.type === 'tiger1_apcr'
+                          ? t('hudAbilityTiger1Apcr', { key: abKeyStr })
+                          : abSpec.type === 'tiger2_suppress_he'
+                            ? t('hudAbilityTiger2Suppress', { key: abKeyStr })
+                            : abSpec.type === 'coalition_barrage'
                           ? t('hudAbilityCoalitionBarrage', { key: abKeyStr })
                           : abSpec.type === 'archer_mrsi'
                             ? t('hudAbilityArcherMrsi', { key: abKeyStr })
@@ -5392,7 +5425,11 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
                         ? t('tBtnAbilityTrophyReflect', { state: abStateShort })
                         : abSpec.type === 'ambush_ap'
                           ? t('tBtnAbilityAmbushAp', { state: abStateShort })
-                          : abSpec.type === 'coalition_barrage'
+                          : abSpec.type === 'tiger1_apcr'
+                            ? t('tBtnAbilityTiger1Apcr', { state: abStateShort })
+                            : abSpec.type === 'tiger2_suppress_he'
+                              ? t('tBtnAbilityTiger2Suppress', { state: abStateShort })
+                              : abSpec.type === 'coalition_barrage'
                             ? t('tBtnAbilityCoalitionBarrage', { state: abStateShort })
                             : abSpec.type === 'archer_mrsi'
                               ? t('tBtnAbilityArcherMrsi', { state: abStateShort })
@@ -6419,11 +6456,14 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   const clock = new THREE.Timer();
   clock.connect(document);
   function render() {
-    const activeScene = hangarOpen
-      ? hangarShowcase.scene
-      : state === 'menu'
-        ? menuShowcase.scene
-        : scene;
+    const avScene = aviation.getActiveScene();
+    const activeScene = avScene
+      ? avScene
+      : hangarOpen
+        ? hangarShowcase.scene
+        : state === 'menu'
+          ? menuShowcase.scene
+          : scene;
     if (renderPass) renderPass.scene = activeScene;
     if (composer && settings.post && !isSoftwareGl) {
       try {
@@ -6875,6 +6915,12 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     let dt = Math.min(rawDt, 0.05);
 
     if (state !== 'pause' && state !== 'matchEnd') idleFrames = 0;
+    if (aviation.isAirfieldOpen() || aviation.isFlightActive()) {
+      aviation.step(dt);
+      render();
+      scheduleNext();
+      return;
+    }
     if (state === 'benchmark') {
       stepBenchmarkFrame(dt, rawDt);
       scheduleNext();
@@ -9007,6 +9053,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
     galixCanisterGeo.dispose();
     galixCanisterMat.dispose();
     if (boss) boss.dispose();
+    aviation.dispose();
     hangarShowcase.dispose();
     menuShowcase.dispose();
     window.removeEventListener('ironsky:camo-changed', onCamoChanged);

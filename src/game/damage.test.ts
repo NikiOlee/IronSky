@@ -15,9 +15,9 @@ import {
 import { BARREL_HITBOX_BOUNDS, SKY_EASTER_MSG, isPointInBarrelZone, isShotIntoSky, resolveHit } from './damage';
 import { computeHullGroundPose, stepTurretAngles } from './tank';
 
-test('All 31 catalog vehicles are sorted by Hangar price and balanced tanks match combat power curve', () => {
+test('All 33 catalog vehicles are sorted by Hangar price and balanced tanks match combat power curve', () => {
   const tanks = getAllTanks();
-  assert.equal(tanks.length, 31);
+  assert.equal(tanks.length, 33);
   assert.deepEqual(
     tanks.map((t) => [t.id, t.name]),
     [
@@ -26,6 +26,8 @@ test('All 31 catalog vehicles are sorted by Hangar price and balanced tanks matc
       ['m50ontos', 'M50 Ontos'],
       ['m60a3', 'M60A3 Patton'],
       ['t62m', 'Т-62М'],
+      ['tiger1', 'Tiger I'],
+      ['tiger2', 'Tiger II'],
       ['t72b3', 'Т-72Б3'],
       ['pt_sau', 'Противотанковая САУ'],
       ['leopard2a4', 'Leopard 2A4'],
@@ -635,7 +637,7 @@ test('Sky-shot easter egg detects firing into open sky and ignores ground/obstac
 test('PT-SAU & 6 new SPGs artillery category, sloped casemate armor, vulnerable sides/rear, and ±12° traverse clamp', () => {
   const tankCat = getVehiclesByCategory('tank');
   const artyCat = getVehiclesByCategory('artillery');
-  assert.equal(tankCat.length, 23);
+  assert.equal(tankCat.length, 25);
   assert.equal(tankCat.some((v) => v.category === 'artillery'), false);
   assert.deepEqual(
     artyCat.map((v) => v.id),

@@ -1369,7 +1369,7 @@ class AudioSys {
     lg.connect(g.gain);
     src.connect(lp);
     lp.connect(g);
-    g.connect(this.sfxBus);
+    g.connect(this.musicBus);
     src.start();
     lfo.start();
     this._wind = { src, lp, g, lfo, lg };

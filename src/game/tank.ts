@@ -98,6 +98,8 @@ const TANK_MASS_TONS: Record<string, number> = {
   merkava4: 65,
   leopard2a7v: 66.5,
   m1a2sepv3: 66.8,
+  tiger1: 57,
+  tiger2: 69.8,
   maus: 188,
   [DORA_TANK_ID]: 1350,
 };
@@ -246,6 +248,8 @@ function camoTexture(
     | 'wieselBundeswehr'
     | 'ontosMarine'
     | 'vt12Proto'
+    | 'tiger1Dunkelgelb'
+    | 'tiger2Hinterhalt'
     | 'spgDarkGreen' = 'soviet',
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -288,9 +292,13 @@ function camoTexture(
                                       ? '#4d5738'
                                       : variant === 'vt12Proto'
                                         ? '#565d63'
-                                        : variant === 'spgDarkGreen'
-                                          ? '#2e3e24'
-                                          : '#4e5b34';
+                                        : variant === 'tiger1Dunkelgelb'
+                                          ? '#b99c6b'
+                                          : variant === 'tiger2Hinterhalt'
+                                            ? '#bda46a'
+                                            : variant === 'spgDarkGreen'
+                                              ? '#2e3e24'
+                                              : '#4e5b34';
   g.fillRect(0, 0, 128, 128);
   const cols =
     variant === 'american'
@@ -329,14 +337,32 @@ function camoTexture(
                                       ? ['#3a432a', '#6b6d49', '#2b3120', '#585f3d']
                                       : variant === 'vt12Proto'
                                         ? ['#3d4348', '#6e767d', '#2b2f33', '#52595e']
-                                        : variant === 'spgDarkGreen'
-                                          ? ['#222e1b', '#384a2d', '#1a2415', '#324227' ]
-                                          : ['#384324', '#6b6f3f', '#2d371c', '#5e653a'];
-  for (let i = 0; i < 28; i++) {
-    g.fillStyle = cols[i % cols.length];
-    g.beginPath();
-    g.ellipse(Math.random() * 128, Math.random() * 128, 8 + Math.random() * 20, 5 + Math.random() * 12, Math.random() * 3, 0, 6.283);
-    g.fill();
+                                        : variant === 'tiger1Dunkelgelb'
+                                          ? ['#a38554', '#c9af7f', '#927548', '#bfa474']
+                                          : variant === 'tiger2Hinterhalt'
+                                            ? ['#565f3c', '#6e4531', '#a68c57', '#4b5235']
+                                            : variant === 'spgDarkGreen'
+                                              ? ['#222e1b', '#384a2d', '#1a2415', '#324227' ]
+                                              : ['#384324', '#6b6f3f', '#2d371c', '#5e653a'];
+  if (variant === 'tiger2Hinterhalt') {
+    // Diagonal German tri-color Hinterhalt/Ambush camo bands matching the Tiger II reference photo
+    for (let i = -3; i < 9; i++) {
+      g.fillStyle = i % 2 === 0 ? '#565f3c' : '#6c4430';
+      g.beginPath();
+      g.moveTo(i * 22, 0);
+      g.lineTo(i * 22 + 12, 0);
+      g.lineTo(i * 22 - 36, 128);
+      g.lineTo(i * 22 - 48, 128);
+      g.closePath();
+      g.fill();
+    }
+  } else {
+    for (let i = 0; i < 28; i++) {
+      g.fillStyle = cols[i % cols.length];
+      g.beginPath();
+      g.ellipse(Math.random() * 128, Math.random() * 128, 8 + Math.random() * 20, 5 + Math.random() * 12, Math.random() * 3, 0, 6.283);
+      g.fill();
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -624,6 +650,8 @@ export class Tank {
   gunDownT = 0;
   concussionT = 0;
   concussionTurretT = 0;
+  slowT = 0;
+  slowMult = 1;
   god = false;
   isPlayer = false;
   isBot = false;
@@ -891,6 +919,8 @@ export class Tank {
     const isStrv103 = this.spec.id === 'strv103c';
     const isBmpt = this.spec.id === 'bmpt_terminator';
     const isVt12 = this.spec.id === 'vt1_2';
+    const isTiger1 = this.spec.id === 'tiger1';
+    const isTiger2 = this.spec.id === 'tiger2';
     const isAbramsModern = isM1A2Sep || isM1A2SepV3;
     this._barrelLeftGroup = null;
     this._barrelRightGroup = null;
@@ -914,7 +944,11 @@ export class Tank {
                         ? 'ontosMarine'
                         : isVt12
                           ? 'vt12Proto'
-                          : isM60
+                          : isTiger1
+                            ? 'tiger1Dunkelgelb'
+                            : isTiger2
+                              ? 'tiger2Hinterhalt'
+                              : isM60
                       ? 'american'
                       : isLeopard2A4
                         ? 'natoGerman'
@@ -4765,6 +4799,244 @@ export class Tank {
       this.binocObj = new THREE.Object3D();
       this.binocObj.position.set(0, 1.48, -0.5);
       tg.add(this.binocObj);
+    } else if (isTiger1) {
+      // Tiger I (Ausf. E) — modeled after grass reference photo:
+      // Warm Dunkelgelb ochre, wide boxy stepped hull, dark spare track links on front glacis,
+      // vertical driver visor + Kugelblende bow MG port, central Bosch headlight, horseshoe turret,
+      // thick mantlet, 88 mm KwK 36 L/56 with double-baffle muzzle brake, interleaved road wheels.
+      const lowerHull = new THREE.Mesh(
+        prism(
+          [
+            [-3.08, 0.44],
+            [2.88, 0.44],
+            [3.22, 0.88],
+            [3.04, 1.18],
+            [-3.06, 1.18],
+            [-3.18, 0.86],
+          ],
+          2.28,
+        ),
+        hullMat,
+      );
+      this.hullGroup.add(lowerHull);
+      // Wide overhanging boxy upper hull sponson box
+      add(new THREE.BoxGeometry(3.46, 0.66, 5.75), hullMat, 0, 1.51, -0.05);
+      // Flat vertical driver front plate with slight overhang lip
+      add(new THREE.BoxGeometry(3.44, 0.56, 0.36), hullMat, 0, 1.54, 2.74);
+      // Stepped side mudguard fenders
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.68, 0.08, 6.26), hullMat, sx * 1.46, 1.18, 0.0);
+        add(new THREE.BoxGeometry(0.66, 0.24, 0.14), hullMat, sx * 1.46, 1.07, 3.12);
+      }
+      // Three dark spare track link racks on lower glacis plate (signature from reference photo!)
+      for (const tx of [-0.72, 0, 0.72]) {
+        add(new THREE.BoxGeometry(0.62, 0.42, 0.16), darkMat, tx, 0.98, 3.22);
+      }
+      // Twin spare track racks flanking the upper front plate
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.64, 0.48, 0.18), darkMat, sx * 1.24, 1.54, 2.94);
+      }
+      // Driver visor slit (right) + Kugelblende bow MG ball mount (left) + central Bosch headlight
+      add(new THREE.BoxGeometry(0.46, 0.16, 0.16), darkMat, -0.6, 1.56, 2.93);
+      add(new THREE.SphereGeometry(0.18, 10, 8), darkMat, 0.56, 1.52, 2.92);
+      add(new THREE.CylinderGeometry(0.03, 0.03, 0.38, 6), metalMat, 0.56, 1.52, 3.1).rotation.x = Math.PI / 2;
+      add(new THREE.CylinderGeometry(0.1, 0.11, 0.16, 8), darkMat, 0, 1.66, 2.88).rotation.x = Math.PI / 2;
+      // Rear engine deck vents & twin Feifel exhaust pipes
+      add(new THREE.BoxGeometry(2.25, 0.1, 1.5), darkMat, 0, 1.87, -1.92);
+      for (const sx of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.12, 0.12, 0.9, 8), darkMat, sx * 0.62, 1.48, -3.12);
+      }
+      addEmblem('germany_cross', 1.75, 1.52, 0.1, Math.PI / 2, this.hullGroup, 0.46);
+      addEmblem('germany_cross', -1.75, 1.52, 0.1, -Math.PI / 2, this.hullGroup, 0.46);
+
+      const t1Tracks = buildTankTracks(
+        this.hullGroup,
+        {
+          trackX: 1.44,
+          trackWidth: 0.72,
+          beltThickness: 0.068,
+          wheelY: 0.46,
+          wheelR: 0.42,
+          wheelPositionsZ: [-2.4, -1.62, -0.84, -0.06, 0.72, 1.5, 2.28],
+          idlerZ: 2.96,
+          idlerY: 0.76,
+          idlerR: 0.31,
+          sprocketZ: -2.96,
+          sprocketY: 0.76,
+          sprocketR: 0.36,
+          sprocketTeeth: 14,
+          fenderY: 1.18,
+          mudguardFrontZ: 3.12,
+          mudguardRearZ: -3.12,
+        },
+        { hullMat, darkMat, metalMat },
+      );
+      this.tracks.push(...t1Tracks.tracks);
+      this.wheels.push(...t1Tracks.wheels);
+
+      this.turretGroup = new THREE.Group();
+      this.turretGroup.position.set(0, 1.84, 0.12);
+      this.hullGroup.add(this.turretGroup);
+      const tg = this.turretGroup;
+      this.gunPivot = new THREE.Group();
+      this.gunPivot.position.set(0, 0.42, 1.32);
+      tg.add(this.gunPivot);
+      this.barrelGroup = new THREE.Group();
+      this.gunPivot.add(this.barrelGroup);
+
+      // Iconic boxy horseshoe Tiger I turret
+      add(new THREE.BoxGeometry(2.26, 0.88, 2.48), hullMat, 0, 0.44, -0.08, tg);
+      // Curved rear bustle bin (Gepäckkasten)
+      add(new THREE.BoxGeometry(1.68, 0.56, 0.58), hullMat, 0, 0.42, -1.52, tg);
+      // Thick squared front gun mantlet
+      add(new THREE.BoxGeometry(1.88, 0.64, 0.34), hullMat, 0, 0.42, 1.24, tg);
+      // Commander cupola (left) & loader hatch (right)
+      add(new THREE.CylinderGeometry(0.38, 0.42, 0.24, 12), hullMat, 0.62, 0.96, -0.35, tg);
+      add(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 10), darkMat, -0.52, 0.92, -0.15, tg);
+      addEmblem('germany_cross', 1.15, 0.48, -0.1, Math.PI / 2, tg, 0.42);
+      addEmblem('germany_cross', -1.15, 0.48, -0.1, -Math.PI / 2, tg, 0.42);
+
+      // 88 mm KwK 36 L/56 gun with stepped recoil collar & double-baffle muzzle brake
+      const t1Collar = add(new THREE.CylinderGeometry(0.22, 0.25, 0.95, 10), hullMat, 0, 0, 0.48, this.barrelGroup);
+      t1Collar.rotation.x = Math.PI / 2;
+      const t1Tube = add(new THREE.CylinderGeometry(0.11, 0.145, 3.85, 10), hullMat, 0, 0, 2.55, this.barrelGroup);
+      t1Tube.rotation.x = Math.PI / 2;
+      const t1Brake = add(new THREE.CylinderGeometry(0.19, 0.18, 0.46, 10), darkMat, 0, 0, 4.62, this.barrelGroup);
+      t1Brake.rotation.x = Math.PI / 2;
+      this.muzzle = new THREE.Object3D();
+      this.muzzle.position.set(0, 0, 4.88);
+      this.barrelGroup.add(this.muzzle);
+      this.mgMuzzle = new THREE.Object3D();
+      this.mgMuzzle.position.set(0.56, -0.18, 1.5);
+      tg.add(this.mgMuzzle);
+      this.sightObj = new THREE.Object3D();
+      this.sightObj.position.set(0, 0.85, 0.65);
+      tg.add(this.sightObj);
+      this.binocObj = new THREE.Object3D();
+      this.binocObj.position.set(0.62, 1.55, -0.35);
+      tg.add(this.binocObj);
+    } else if (isTiger2) {
+      // Tiger II / Königstiger (Henschel production turret) — modeled after white-background reference photo:
+      // Tri-color Hinterhalt/Ambush camo, wide heavily-sloped frontal glacis, stepped side skirts,
+      // sleek sloped Henschel turret with rounded Saukopf mantlet, spare track racks on turret cheeks,
+      // and very long 88 mm KwK 43 L/71 barrel with double-baffle muzzle brake.
+      const hull = new THREE.Mesh(
+        prism(
+          [
+            [-3.55, 0.44],
+            [3.02, 0.44],
+            [3.78, 1.06],
+            [2.42, 1.72],
+            [-3.38, 1.72],
+            [-3.68, 1.12],
+          ],
+          2.68,
+        ),
+        hullMat,
+      );
+      this.hullGroup.add(hull);
+      // Overhanging sloped side sponsons & stepped armor skirts (matching white-bg reference photo)
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.68, 0.1, 7.1), hullMat, sx * 1.56, 1.24, 0.04);
+        add(new THREE.BoxGeometry(0.14, 0.42, 6.72), hullMat, sx * 1.92, 1.08, -0.02);
+        add(new THREE.BoxGeometry(0.18, 0.48, 2.25), hullMat, sx * 1.94, 0.96, 1.38);
+      }
+      // Front bow MG Kugelblende & Bosch headlight on upper glacis
+      add(new THREE.SphereGeometry(0.19, 10, 8), darkMat, 0.68, 1.36, 3.12);
+      add(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 6), metalMat, 0.68, 1.36, 3.3).rotation.x = Math.PI / 2;
+      add(new THREE.CylinderGeometry(0.11, 0.12, 0.18, 8), hullMat, 0, 1.66, 2.58).rotation.x = Math.PI / 2;
+      // Rear engine grilles & exhausts
+      add(new THREE.BoxGeometry(2.38, 0.1, 1.85), darkMat, 0, 1.76, -2.05);
+      for (const sx of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.14, 0.14, 0.88, 8), darkMat, sx * 0.56, 1.26, -3.66);
+      }
+      addEmblem('germany_cross', 2.02, 1.08, -0.15, Math.PI / 2, this.hullGroup, 0.48);
+      addEmblem('germany_cross', -2.02, 1.08, -0.15, -Math.PI / 2, this.hullGroup, 0.48);
+
+      const t2Tracks = buildTankTracks(
+        this.hullGroup,
+        {
+          trackX: 1.56,
+          trackWidth: 0.8,
+          beltThickness: 0.072,
+          wheelY: 0.48,
+          wheelR: 0.43,
+          wheelPositionsZ: [-2.78, -1.96, -1.14, -0.32, 0.5, 1.32, 2.14, 2.92],
+          idlerZ: 3.45,
+          idlerY: 0.84,
+          idlerR: 0.34,
+          sprocketZ: -3.45,
+          sprocketY: 0.84,
+          sprocketR: 0.38,
+          sprocketTeeth: 15,
+          fenderY: 1.24,
+          mudguardFrontZ: 3.59,
+          mudguardRearZ: -3.51,
+        },
+        { hullMat, darkMat, metalMat },
+      );
+      this.tracks.push(...t2Tracks.tracks);
+      this.wheels.push(...t2Tracks.wheels);
+
+      this.turretGroup = new THREE.Group();
+      this.turretGroup.position.set(0, 1.72, 0.12);
+      this.hullGroup.add(this.turretGroup);
+      const tg = this.turretGroup;
+      this.gunPivot = new THREE.Group();
+      this.gunPivot.position.set(0, 0.52, 1.88);
+      tg.add(this.gunPivot);
+      this.barrelGroup = new THREE.Group();
+      this.gunPivot.add(this.barrelGroup);
+
+      // Sloped Henschel production turret
+      const t2Turret = new THREE.Mesh(
+        prism(
+          [
+            [-1.95, 0.0],
+            [1.48, 0.0],
+            [1.72, 0.58],
+            [1.22, 1.04],
+            [-1.62, 1.04],
+            [-1.92, 0.62],
+          ],
+          2.16,
+        ),
+        hullMat,
+      );
+      tg.add(t2Turret);
+      // Rounded Saukopf ("pig's head") armored gun mantlet
+      const saukopf = add(new THREE.CylinderGeometry(0.46, 0.58, 0.72, 14), hullMat, 0, 0.52, 1.72, tg);
+      saukopf.rotation.x = Math.PI / 2;
+      // Dark spare track links hanging on turret sides (exact match to white-bg reference photo!)
+      for (const sx of [-1, 1]) {
+        for (const sz of [-0.55, 0.15, 0.82]) {
+          add(new THREE.BoxGeometry(0.14, 0.42, 0.56), darkMat, sx * 1.12, 0.56, sz, tg);
+        }
+      }
+      // Commander cupola
+      add(new THREE.CylinderGeometry(0.36, 0.4, 0.24, 12), hullMat, 0.54, 1.14, -0.25, tg);
+      addEmblem('germany_cross', 1.16, 0.56, -0.95, Math.PI / 2, tg, 0.44);
+      addEmblem('germany_cross', -1.16, 0.56, -0.95, -Math.PI / 2, tg, 0.44);
+
+      // Very long 88 mm KwK 43 L/71 cannon with double-baffle muzzle brake
+      const t2Jacket = add(new THREE.CylinderGeometry(0.2, 0.24, 1.25, 10), hullMat, 0, 0, 0.62, this.barrelGroup);
+      t2Jacket.rotation.x = Math.PI / 2;
+      const t2Tube = add(new THREE.CylinderGeometry(0.105, 0.145, 5.1, 10), hullMat, 0, 0, 3.35, this.barrelGroup);
+      t2Tube.rotation.x = Math.PI / 2;
+      const t2Brake = add(new THREE.CylinderGeometry(0.185, 0.175, 0.52, 10), darkMat, 0, 0, 6.02, this.barrelGroup);
+      t2Brake.rotation.x = Math.PI / 2;
+      this.muzzle = new THREE.Object3D();
+      this.muzzle.position.set(0, 0, 6.32);
+      this.barrelGroup.add(this.muzzle);
+      this.mgMuzzle = new THREE.Object3D();
+      this.mgMuzzle.position.set(0.55, 0.0, 1.85);
+      tg.add(this.mgMuzzle);
+      this.sightObj = new THREE.Object3D();
+      this.sightObj.position.set(0, 0.96, 0.8);
+      tg.add(this.sightObj);
+      this.binocObj = new THREE.Object3D();
+      this.binocObj.position.set(0.54, 1.68, -0.25);
+      tg.add(this.binocObj);
     } else if (isPtSau) {
       // Anti-Tank SPG (ПТ-САУ): squat low-profile turretless hull with massive steeply sloped fixed casemate,
       // long 130mm gun mounted in frontal embrasure, and textured dark-green barrel camo netting.
@@ -6340,9 +6612,9 @@ export class Tank {
     this._lodMat.color.g *= this.tint[1];
     this._lodMat.color.b *= this.tint[2];
     this._lodProxy = new THREE.Group();
-    const hullW = isMaus ? 3.7 : isWiesel ? 1.85 : isOntos ? 2.45 : isMarder ? 2.65 : isArcher ? 2.75 : isKatyusha ? 2.35 : isType10 ? 3.18 : isKf51 ? 3.56 : isVt12 ? 3.72 : 3.35;
-    const hullH = isMaus ? 1.7 : isWiesel ? 0.72 : isOntos ? 0.96 : isStrv103 ? 0.96 : isPtSau ? 0.92 : isSu14 ? 0.95 : isMarder ? 0.85 : isArcher ? 1.05 : isKatyusha ? 0.8 : isType10 ? 1.06 : isKf51 ? 1.28 : isVt12 ? 1.08 : 1.25;
-    const hullL = isMaus || isSu14 ? 8.8 : isWiesel ? 3.2 : isOntos ? 3.9 : isArcher ? 9.0 : isKatyusha ? 7.6 : isMarder ? 5.3 : isT14 ? 8.1 : isType10 ? 6.5 : isKf51 ? 7.5 : 6.9;
+    const hullW = isMaus ? 3.7 : isTiger2 ? 3.9 : isTiger1 ? 3.56 : isWiesel ? 1.85 : isOntos ? 2.45 : isMarder ? 2.65 : isArcher ? 2.75 : isKatyusha ? 2.35 : isType10 ? 3.18 : isKf51 ? 3.56 : isVt12 ? 3.72 : 3.35;
+    const hullH = isMaus ? 1.7 : isTiger2 ? 1.38 : isTiger1 ? 1.46 : isWiesel ? 0.72 : isOntos ? 0.96 : isStrv103 ? 0.96 : isPtSau ? 0.92 : isSu14 ? 0.95 : isMarder ? 0.85 : isArcher ? 1.05 : isKatyusha ? 0.8 : isType10 ? 1.06 : isKf51 ? 1.28 : isVt12 ? 1.08 : 1.25;
+    const hullL = isMaus || isSu14 ? 8.8 : isTiger2 ? 7.45 : isTiger1 ? 6.4 : isWiesel ? 3.2 : isOntos ? 3.9 : isArcher ? 9.0 : isKatyusha ? 7.6 : isMarder ? 5.3 : isT14 ? 8.1 : isType10 ? 6.5 : isKf51 ? 7.5 : 6.9;
     const lodHull = new THREE.Mesh(new THREE.BoxGeometry(hullW, hullH, hullL), this._lodMat);
     lodHull.position.set(0, hullH * 0.5 + 0.38, 0);
     this._lodProxy.add(lodHull);
@@ -6519,11 +6791,17 @@ export class Tank {
     const isStrv103 = this.spec.id === 'strv103c';
     const isBmpt = this.spec.id === 'bmpt_terminator';
     const isVt12 = this.spec.id === 'vt1_2';
+    const isTiger1 = this.spec.id === 'tiger1';
+    const isTiger2 = this.spec.id === 'tiger2';
     const L = isDora
       ? 11.2
       : isMaus
       ? 4.4
-      : isWiesel
+      : isTiger2
+        ? 3.75
+        : isTiger1
+          ? 3.15
+          : isWiesel
         ? 1.65
         : isOntos
           ? 1.95
@@ -6564,7 +6842,7 @@ export class Tank {
                                 : isT90M
                                   ? 3.45
                                   : 3.2;
-    const W = isDora ? 3.2 : isMaus ? 1.95 : isWiesel ? 0.92 : isOntos ? 1.24 : isVt12 ? 1.92 : isStrv103 ? 1.72 : isBmpt ? 1.8 : isM1A2Sep || isKf51 ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : isType10 ? 1.72 : 1.8;
+    const W = isDora ? 3.2 : isMaus ? 1.95 : isTiger2 ? 1.9 : isTiger1 ? 1.78 : isWiesel ? 0.92 : isOntos ? 1.24 : isVt12 ? 1.92 : isStrv103 ? 1.72 : isBmpt ? 1.8 : isM1A2Sep || isKf51 ? 1.85 : isMarder ? 1.45 : isArcher ? 1.62 : isKatyusha ? 1.25 : isType10 ? 1.72 : 1.8;
     const pose = computeHullGroundPose(x, z, this.heading, L, W, this.world.heightAt);
     this.slope = pose.slope;
     this._crestFlex = pose.crestFlex;
@@ -6649,7 +6927,11 @@ export class Tank {
                                                       ? 1.58
                                                       : this.spec.id === 'vt1_2'
                                                         ? 1.38
-                                                        : 1.69;
+                                                        : this.spec.id === 'tiger1'
+                                                          ? 1.84
+                                                          : this.spec.id === 'tiger2'
+                                                            ? 1.72
+                                                            : 1.69;
     this._turretBaseY = baseTurretY;
     this.root.rotation.set(-this._pitchUp, this.heading, this._rollLeftUp);
     this.hullGroup.rotation.x = this._springX + this._hydroTiltX;
@@ -6721,6 +7003,10 @@ export class Tank {
     if (this.shootAndScootT > 0) this.shootAndScootT = Math.max(0, this.shootAndScootT - dt);
     if (this.recentShotT > 0) this.recentShotT = Math.max(0, this.recentShotT - dt);
     if (this.c4iSpottedT > 0) this.c4iSpottedT = Math.max(0, this.c4iSpottedT - dt);
+    if (this.slowT > 0) {
+      this.slowT = Math.max(0, this.slowT - dt);
+      if (this.slowT === 0) this.slowMult = 1;
+    }
 
     const ov1 = this.alive ? getOverdriveMultipliers(this.abilityState, st.ability) : { speedMult: 1, accelMult: 1, active: false };
     const ov2 = this.alive ? getOverdriveMultipliers(this.secondaryAbilityState, st.secondaryAbility) : { speedMult: 1, accelMult: 1, active: false };
@@ -6728,7 +7014,8 @@ export class Tank {
     const scootActive = this.alive && this.shootAndScootT > 0 && st.shootAndScoot;
     const scootSpeedMult = scootActive ? st.shootAndScoot!.speedMult : 1;
     const scootTurnMult = scootActive ? st.shootAndScoot!.turnMult : 1;
-    const effectiveMaxSpeed = st.maxSpeed * overdrive.speedMult * scootSpeedMult;
+    const slowSpeedMult = this.alive && this.slowT > 0 ? this.slowMult : 1;
+    const effectiveMaxSpeed = st.maxSpeed * overdrive.speedMult * scootSpeedMult * slowSpeedMult;
 
     const v = this.speed;
     const thr = ctrl.throttle;
@@ -7137,6 +7424,10 @@ export class Tank {
     if (this.shootAndScootT > 0) this.shootAndScootT = Math.max(0, this.shootAndScootT - dt);
     if (this.recentShotT > 0) this.recentShotT = Math.max(0, this.recentShotT - dt);
     if (this.c4iSpottedT > 0) this.c4iSpottedT = Math.max(0, this.c4iSpottedT - dt);
+    if (this.slowT > 0) {
+      this.slowT = Math.max(0, this.slowT - dt);
+      if (this.slowT === 0) this.slowMult = 1;
+    }
     if (this.reloadTimer > 0) this.reloadTimer = Math.max(0, this.reloadTimer - dt);
     if (this.alive) {
       stepMgState(this.mgState, st.mg, dt);
@@ -8462,6 +8753,8 @@ export class Tank {
     this.gunDownT = 0;
     this.concussionT = 0;
     this.concussionTurretT = 0;
+    this.slowT = 0;
+    this.slowMult = 1;
     this._turretLift = 0;
     this._turretVel = 0;
     this._wreckTilt = 0;
@@ -8743,6 +9036,13 @@ export class Tank {
     return consumeKstamLaunch(this.abilityState, this.stats.ability);
   }
 
+  applySlow(sec: number, mult = 0.6): void {
+    if (!this.alive || sec <= 0) return;
+    this.slowT = Math.max(this.slowT, sec);
+    this.slowMult = Math.min(this.slowMult, clamp(mult, 0.2, 1));
+    this.speed *= this.slowMult;
+  }
+
   applyRecoilImpulse(impulse: number): void {
     if (!this.alive || impulse <= 0) return;
     this.speed = clamp(this.speed - impulse * 4.2, -Math.max(this.stats.maxReverse, 12), this.stats.maxSpeed * 1.55);
@@ -8919,6 +9219,34 @@ export class Tank {
       }
       this.reloadTimer = reloadDur;
       this._lastReloadDuration = reloadDur;
+      if (primed.shellType === 'TIGER1_APCR') {
+        return {
+          pos,
+          dir,
+          speed: primed.muzzleVelocity,
+          caliber: this.stats.caliber,
+          penetrationMm: Math.round(this.stats.penetrationMm * primed.penMult * barrage.penMult),
+          maxRange: this.stats.maxRange,
+          type: 'TIGER1_APCR',
+          gunDamage: primed.damage,
+          ignorePassiveProtection: true,
+        };
+      }
+      if (primed.shellType === 'TIGER2_SUPPRESS_HE') {
+        return {
+          pos,
+          dir,
+          speed: primed.muzzleVelocity,
+          caliber: this.stats.caliber,
+          penetrationMm: Math.round(this.stats.penetrationMm * barrage.penMult),
+          maxRange: this.stats.maxRange,
+          type: 'TIGER2_SUPPRESS_HE',
+          gunDamage: primed.damage,
+          isHe: true,
+          slowDuration: primed.slowDuration ?? 3,
+          slowFactor: primed.slowFactor ?? 0.6,
+        };
+      }
       if (primed.shellType === 'AMBUSH_AP') {
         return {
           pos,

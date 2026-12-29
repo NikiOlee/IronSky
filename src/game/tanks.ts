@@ -128,6 +128,10 @@ export interface TankSpec {
   salvoFlightTime?: number;
   /** Минимальная дистанция безопасной стрельбы (м); ближе огонь блокируется. */
   minFireRange?: number;
+  /** Пассивная способность «Ромбование» (Tiger I): -15% урона по корпусу стоя или на низкой скорости. */
+  anglingPassive?: boolean;
+  /** Пассивная способность «Лоб из Крупповской стали» (Tiger II): -25% урона в лоб корпуса, +15% в корму. */
+  kruppSteelPassive?: boolean;
   /** Набор окраски и опознавательного знака по эпохе и стране. */
   paintScheme?: 'ussr_4bo' | 'germany_grey' | 'france_nato' | 'russia_modern' | 'sweden_m90' | 'usa_carc_tan';
 }
@@ -1231,7 +1235,7 @@ export const TANK_CATALOG: Record<string, TankSpec> = {
     role: 'Микро-разведчик',
     country: 'Германия',
     gunName: '20-мм автопушка MK 20',
-    description: 'Крошечная быстрая танкетка с барабаном автопушки, маскировкой и рывком с дымом.',
+    description: 'Крошечная быстрая танкетка с барабаном автопушки и рывком скорости.',
     priceSilver: 550,
     fixedPrice: true,
     maxSpeedKmh: 75,
@@ -1241,7 +1245,7 @@ export const TANK_CATALOG: Record<string, TankSpec> = {
     elevRate: 1.05,
     elevMin: -10 * DEG,
     elevMax: 45 * DEG,
-    reload: 2.8,
+    reload: 5,
     muzzleVelocity: 1050,
     maxRange: 950,
     caliber: 0.02,
@@ -1254,12 +1258,11 @@ export const TANK_CATALOG: Record<string, TankSpec> = {
     pivotBoost: 1.5,
     stabilized: true,
     lowSilhouette: true,
-    ambushStealth: true,
     visionRangeMult: 1.35,
     magazine: {
       capacity: 8,
       intraDelay: 0.12,
-      reload: 2.8,
+      reload: 5,
       recoilImpulse: 0.18,
     },
     ability: {
@@ -1269,8 +1272,6 @@ export const TANK_CATALOG: Record<string, TankSpec> = {
       duration: 3.5,
       speedMult: 1.55,
       accelMult: 2.2,
-      smokeDuration: 6,
-      smokeRadius: 5.5,
     },
     armor: {
       hullFront: 24,
@@ -1323,7 +1324,7 @@ export const TANK_CATALOG: Record<string, TankSpec> = {
     caliber: 0.106,
     penetrationMm: 260,
     maxHp: 65,
-    gunDamage: 52,
+    gunDamage: 30,
     frontDamageReduction: 0,
     bossDamageCoef: 0.85,
     accelBoost: 1.25,
@@ -1352,8 +1353,8 @@ export const TANK_CATALOG: Record<string, TankSpec> = {
       turretTop: 8,
     },
     damage: {
-      front: 52,
-      sideRear: 52,
+      front: 30,
+      sideRear: 30,
       fuel: 999,
     },
     mg: {
@@ -1526,6 +1527,137 @@ export const TANK_CATALOG: Record<string, TankSpec> = {
       muzzleVelocity: 900,
       maxRange: 560,
       spread: 0.004,
+    },
+  },
+  tiger1: {
+    id: 'tiger1',
+    name: 'Tiger I',
+    role: 'Тяжёлый танк',
+    country: 'Германия',
+    gunName: '88-мм KwK 36 L/56',
+    description:
+      'Крепкий середнячок для позиционной перестрелки на ближней и средней дистанции. Пассивно «Ромбование»: -15% урона по корпусу стоя или на малой скорости. Активно [E] «Подкалиберный снаряд» (КД 15 с): быстрее полёт, +25% урона (63) и пробитие пассивной защиты.',
+    priceSilver: 2600,
+    fixedPrice: true,
+    maxSpeedKmh: 38,
+    maxSpeed: 38 / 3.6,
+    maxReverse: 5.5,
+    traverseRate: 22 * DEG,
+    elevRate: 15 * DEG,
+    elevMin: -8 * DEG,
+    elevMax: 15 * DEG,
+    reload: 4.2,
+    muzzleVelocity: 780,
+    maxRange: 950,
+    caliber: 0.088,
+    penetrationMm: 225,
+    maxHp: 135,
+    gunDamage: 50,
+    frontDamageReduction: 0,
+    bossDamageCoef: 1.0,
+    accelBoost: 0.92,
+    pivotBoost: 0.88,
+    anglingPassive: true,
+    paintScheme: 'germany_grey',
+    ability: {
+      type: 'tiger1_apcr',
+      key: 'E',
+      cooldown: 15,
+      damage: 63,
+      velocityBoost: 1120,
+      penMult: 1.35,
+      ignorePassiveProtection: true,
+    },
+    armor: {
+      hullFront: 102,
+      hullSide: 82,
+      hullRear: 82,
+      deck: 26,
+      turretFront: 120,
+      turretSide: 82,
+      turretRear: 82,
+      turretTop: 26,
+    },
+    damage: {
+      front: 50,
+      sideRear: 50,
+      fuel: 999,
+    },
+    mg: {
+      name: '7.92-мм MG 34',
+      damage: 0.52,
+      fireRate: 13,
+      magSize: 150,
+      totalAmmo: 600,
+      reloadTime: 2.6,
+      muzzleVelocity: 840,
+      maxRange: 460,
+      spread: 0.006,
+    },
+  },
+  tiger2: {
+    id: 'tiger2',
+    name: 'Tiger II',
+    role: 'Тяжёлый танк',
+    country: 'Германия',
+    gunName: '88-мм KwK 43 L/71',
+    description:
+      'Медленный «босс» с огромным запасом прочности, способный пережить дуэль даже с Т-72Б3 за счёт брони. Пассивно «Лоб из Крупповской стали»: -25% урона строго в лоб корпуса, +15% в корму. Активно [E] «Подавляющий залп» (КД 20 с): усиленный фугас с обычным уроном и замедлением цели на 40% (3 с).',
+    priceSilver: 3700,
+    fixedPrice: true,
+    maxSpeedKmh: 32,
+    maxSpeed: 32 / 3.6,
+    maxReverse: 4.8,
+    traverseRate: 18 * DEG,
+    elevRate: 14 * DEG,
+    elevMin: -8 * DEG,
+    elevMax: 15 * DEG,
+    reload: 4.8,
+    muzzleVelocity: 1000,
+    maxRange: 1100,
+    caliber: 0.088,
+    penetrationMm: 275,
+    maxHp: 160,
+    gunDamage: 60,
+    frontDamageReduction: 0,
+    bossDamageCoef: 1.25,
+    accelBoost: 0.85,
+    pivotBoost: 0.82,
+    kruppSteelPassive: true,
+    paintScheme: 'germany_grey',
+    ability: {
+      type: 'tiger2_suppress_he',
+      key: 'E',
+      cooldown: 20,
+      damage: 60,
+      slowDuration: 3,
+      slowFactor: 0.6,
+    },
+    armor: {
+      hullFront: 150,
+      hullSide: 80,
+      hullRear: 80,
+      deck: 40,
+      turretFront: 185,
+      turretSide: 80,
+      turretRear: 80,
+      turretTop: 40,
+    },
+    damage: {
+      front: 60,
+      sideRear: 60,
+      fuel: 999,
+    },
+    mg: {
+      name: '7.92-мм MG 34',
+      damage: 0.58,
+      fireRate: 13,
+      magSize: 150,
+      totalAmmo: 600,
+      reloadTime: 2.6,
+      muzzleVelocity: 840,
+      maxRange: 480,
+      spread: 0.0055,
     },
   },
   vt1_2: {
@@ -2321,6 +2453,10 @@ export function getTankPowerBreakdown(spec: TankSpec): TankPowerBreakdown {
         return 225;
       case 'vt12_drive_boost':
         return 160;
+      case 'tiger1_apcr':
+        return 110;
+      case 'tiger2_suppress_he':
+        return 125;
       default:
         return 0;
     }
@@ -2330,6 +2466,8 @@ export function getTankPowerBreakdown(spec: TankSpec): TankPowerBreakdown {
     abilityContribution(spec.ability?.type) +
     abilityContribution(spec.secondaryAbility?.type) +
     (spec.ambushStealth ? 70 : 0) +
+    (spec.anglingPassive ? 55 : 0) +
+    (spec.kruppSteelPassive ? 65 : 0) +
     (spec.shootAndScoot ? 55 : 0) +
     splashBonus;
 

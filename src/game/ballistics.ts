@@ -792,6 +792,9 @@ export interface ImpactEvent {
     ignoreArmor?: boolean;
     fixedDamage?: number;
     ignoreAps?: boolean;
+    ignorePassiveProtection?: boolean;
+    slowDuration?: number;
+    slowFactor?: number;
   };
 }
 
@@ -846,6 +849,9 @@ interface Projectile {
     maxFlightTime?: number;
     customGravity?: number;
     heavyCaliber130?: boolean;
+    ignorePassiveProtection?: boolean;
+    slowDuration?: number;
+    slowFactor?: number;
   };
   owner: Tank | null;
   kstam?: {
@@ -1470,7 +1476,7 @@ export class BallisticsSystem {
       // Пулемётные пули обходят правило босса (50 ХП) и не детонируют бензобак с одного попадания: < 1 ХП.
       r = resolveMgHit(hit.part, p.shell.mgDamage ?? p.owner?.spec.mg.damage ?? 0.35);
     } else {
-      r = resolveHit(hit.part, hit.ln, hit.ld, p.shell, speed, hit.zone, hit.tank.spec);
+      r = resolveHit(hit.part, hit.ln, hit.ld, p.shell, speed, hit.zone, hit.tank.spec, hit.tank.speed);
       if (p.owner && p.owner.isBoss) {
         // Смертельная пушка Мауса: любое попадание — мгновенный взрыв, броня игнорируется.
         r = { ...r, result: 'crit', damage: 999999 };
@@ -1626,6 +1632,9 @@ export class BallisticsSystem {
           if (p.shell.isHe && (p.shell.splashDamage ?? 0) > 0 && (p.shell.splashRadius ?? 0) > 0) {
             this._detonateHeSplash(p, pt, t);
           }
+          if ((p.shell.slowDuration ?? 0) > 0 && t.alive) {
+            t.applySlow(p.shell.slowDuration!, p.shell.slowFactor ?? 0.6);
+          }
 
           if (t.hp <= 0 && t.alive) {
             destroyed = true;
@@ -1675,6 +1684,9 @@ export class BallisticsSystem {
     ignoreArmor,
     fixedDamage,
     ignoreAps,
+    ignorePassiveProtection,
+    slowDuration,
+    slowFactor,
     isHe = false,
     splashDamage = 0,
     splashRadius = 0,
@@ -1696,6 +1708,9 @@ export class BallisticsSystem {
     ignoreArmor?: boolean;
     fixedDamage?: number;
     ignoreAps?: boolean;
+    ignorePassiveProtection?: boolean;
+    slowDuration?: number;
+    slowFactor?: number;
     isHe?: boolean;
     splashDamage?: number;
     splashRadius?: number;
@@ -1781,6 +1796,9 @@ export class BallisticsSystem {
         ignoreArmor,
         fixedDamage,
         ignoreAps,
+        ignorePassiveProtection,
+        slowDuration,
+        slowFactor,
         isHe,
         splashDamage,
         splashRadius,

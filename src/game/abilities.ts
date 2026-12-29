@@ -28,7 +28,9 @@ export type TankAbilityType =
   | 'bmpt_ataka_atgm'
   | 'bmpt_suppress_barrage'
   | 'vt12_twin_salvo'
-  | 'vt12_drive_boost';
+  | 'vt12_drive_boost'
+  | 'tiger1_apcr'
+  | 'tiger2_suppress_he';
 
 export interface TankAbilitySpec {
   type: TankAbilityType;
@@ -59,6 +61,9 @@ export interface TankAbilitySpec {
   aimRateMult?: number;     // C4I FCS turret traverse & gun elevation rate multiplier
   spreadMult?: number;      // C4I FCS moving/gun dispersion multiplier (lower = tighter)
   spotRange?: number;       // C4I FCS enemy highlight & ally minimap spotting range (m)
+  slowDuration?: number;    // Debuff duration in seconds (Tiger II suppressing HE)
+  slowFactor?: number;      // Target max-speed multiplier while slowed (0.6 = -40% speed)
+  ignorePassiveProtection?: boolean; // Bypass passive hull damage reductions (Tiger I APCR)
 }
 
 export interface TankAbilityState {
@@ -90,12 +95,23 @@ export interface ConsumedPrimedShot {
   ignoreArmor: boolean;
   ignoreAps: boolean;
   penMult: number;
-  shellType: 'DM63' | 'AMBUSH_AP' | 'COALITION_BARRAGE' | 'ARCHER_MRSI' | 'PALADIN_EXCALIBUR' | null;
+  shellType:
+    | 'DM63'
+    | 'AMBUSH_AP'
+    | 'COALITION_BARRAGE'
+    | 'ARCHER_MRSI'
+    | 'PALADIN_EXCALIBUR'
+    | 'TIGER1_APCR'
+    | 'TIGER2_SUPPRESS_HE'
+    | null;
   burstCount?: number;
   burstInterval?: number;
   splashDamage?: number;
   splashRadius?: number;
   pinpoint?: boolean;
+  ignorePassiveProtection?: boolean;
+  slowDuration?: number;
+  slowFactor?: number;
 }
 
 export interface ConsumedKstamLaunch {
@@ -165,7 +181,9 @@ export function canActivateAbility(
       spec.type === 'ambush_ap' ||
       spec.type === 'coalition_barrage' ||
       spec.type === 'archer_mrsi' ||
-      spec.type === 'paladin_excalibur') &&
+      spec.type === 'paladin_excalibur' ||
+      spec.type === 'tiger1_apcr' ||
+      spec.type === 'tiger2_suppress_he') &&
     state.primed
   ) {
     return false;
@@ -306,7 +324,7 @@ export function activateAbility(
     return {
       activated: true,
       type: 'wiesel_dash_smoke',
-      spawnSmoke: true,
+      spawnSmoke: false,
       primed: false,
     };
   }
@@ -402,7 +420,9 @@ export function consumePrimedShot(
       spec.type !== 'ambush_ap' &&
       spec.type !== 'coalition_barrage' &&
       spec.type !== 'archer_mrsi' &&
-      spec.type !== 'paladin_excalibur')
+      spec.type !== 'paladin_excalibur' &&
+      spec.type !== 'tiger1_apcr' &&
+      spec.type !== 'tiger2_suppress_he')
   ) {
     return {
       active: false,
@@ -415,6 +435,35 @@ export function consumePrimedShot(
     };
   }
   state.primed = false;
+  if (spec.type === 'tiger1_apcr') {
+    state.cooldownRemaining = spec.cooldown ?? 15;
+    return {
+      active: true,
+      damage: Math.round(spec.damage ?? 63),
+      muzzleVelocity: Math.max(baseVelocity, spec.velocityBoost ?? 1120),
+      ignoreArmor: false,
+      ignoreAps: false,
+      ignorePassiveProtection: true,
+      penMult: spec.penMult ?? 1.35,
+      shellType: 'TIGER1_APCR',
+    };
+  }
+  if (spec.type === 'tiger2_suppress_he') {
+    state.cooldownRemaining = spec.cooldown ?? 20;
+    return {
+      active: true,
+      damage: Math.round(spec.damage ?? 60),
+      muzzleVelocity: baseVelocity,
+      ignoreArmor: false,
+      ignoreAps: false,
+      penMult: 1,
+      slowDuration: spec.slowDuration ?? 3.0,
+      slowFactor: spec.slowFactor ?? 0.6,
+      splashDamage: spec.splashDamage ?? 0,
+      splashRadius: spec.splashRadius ?? 0,
+      shellType: 'TIGER2_SUPPRESS_HE',
+    };
+  }
   if (spec.type === 'ambush_ap') {
     state.cooldownRemaining = spec.cooldown ?? 16;
     return {

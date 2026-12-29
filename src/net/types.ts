@@ -214,6 +214,9 @@ export interface ShotNetData {
   maxFlightTime?: number;
   customGravity?: number;
   pinpoint?: boolean;
+  ignorePassiveProtection?: boolean;
+  slowDuration?: number;
+  slowFactor?: number;
   salvoId?: number;
   flightTime?: number;
 }
