@@ -119,7 +119,8 @@ export function AccountOverlay() {
       const isMenuShowcase =
         document.body.classList.contains('menu') &&
         document.body.dataset.screen === 'main' &&
-        stateAttr !== 'playing';
+        stateAttr !== 'playing' &&
+        !document.body.classList.contains('aviation-active');
       setInBattle(!isMenuShowcase);
       if (!isMenuShowcase) {
         setProfileOpen(false);

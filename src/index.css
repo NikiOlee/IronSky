@@ -11908,7 +11908,8 @@ body.winter-mode .sb-close-btn:hover {
 body.aviation-active #hud,
 body.aviation-active #mainPanel,
 body.aviation-active #hangarScreen,
-body.aviation-active #matchSelectScreen {
+body.aviation-active #matchSelectScreen,
+body.aviation-active .account-hud-chip {
   display: none !important;
 }
 
@@ -11919,8 +11920,22 @@ body.aviation-active #matchSelectScreen {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: 12px;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  box-sizing: border-box;
   pointer-events: none;
   padding: 18px 22px;
+}
+
+#airfieldScreen .hangar-top {
+  flex-shrink: 0;
+  background: rgba(24, 26, 29, 0.92);
+  border: 1px solid #3c424b;
+  border-left: 3px solid #e08e26;
+  border-radius: 3px;
 }
 
 #airfieldScreen.hidden,
@@ -11932,13 +11947,23 @@ body.aviation-active #matchSelectScreen {
   display: flex;
   justify-content: flex-end;
   align-items: flex-end;
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
   pointer-events: none;
 }
 
 .airfield-card {
-  width: min(370px, 92vw);
-  background: rgba(24, 26, 29, 0.92);
+  width: min(370px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  box-sizing: border-box;
+  background: rgba(24, 26, 29, 0.94);
   border: 1px solid #3c424b;
   border-left: 3px solid #e08e26;
   border-radius: 3px;
@@ -11946,6 +11971,41 @@ body.aviation-active #matchSelectScreen {
   color: #eef1f4;
   pointer-events: auto;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  scrollbar-width: thin;
+  scrollbar-color: #e08e26 #181a1d;
+}
+
+.airfield-card::-webkit-scrollbar {
+  width: 6px;
+}
+
+.airfield-card::-webkit-scrollbar-track {
+  background: #181a1d;
+  border-radius: 2px;
+}
+
+.airfield-card::-webkit-scrollbar-thumb {
+  background: #e08e26;
+  border-radius: 2px;
+}
+
+.airfield-card::-webkit-scrollbar-thumb:hover {
+  background: #efa03c;
+}
+
+@media (max-width: 720px), (max-height: 620px) {
+  #airfieldScreen {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .airfield-body {
+    align-items: flex-start;
+  }
+
+  .airfield-card {
+    padding: 12px 14px;
+  }
 }
 
 .airfield-card-head h3 {

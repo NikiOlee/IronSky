@@ -3896,6 +3896,7 @@ export function initGame(mountEl: HTMLElement, netHooks: NetHooks = {}): () => v
   };
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
   const onWheel = (e: WheelEvent) => {
+    if (aviation.isAirfieldOpen() || aviation.isFlightActive()) return;
     if (hangarOpen && decalPlace.active) {
       decalPlace.orbitDist = clamp(decalPlace.orbitDist + Math.sign(e.deltaY) * 0.85, 5.8, 15.8);
       if (engineReady) render();

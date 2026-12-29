@@ -115,13 +115,22 @@ export function createAviationController(opts: AviationControllerOptions): Aviat
     const hudEl = $('aviationHud');
     const mainPanel = $('mainPanel');
     const hangarScreen = $('hangarScreen');
+    const menuEl = $('menu');
     if (afEl) afEl.classList.toggle('hidden', !airfieldOpen);
     if (hudEl) hudEl.classList.toggle('hidden', !flightActive);
-    if (airfieldOpen || flightActive) {
+    const active = flightActive || airfieldOpen;
+    if (active) {
       if (mainPanel) mainPanel.classList.add('hidden');
       if (hangarScreen) hangarScreen.classList.add('hidden');
+      if (menuEl) {
+        menuEl.classList.remove('main-showcase');
+        menuEl.classList.add('hangar-mode');
+      }
+      document.body.dataset.screen = flightActive ? 'aviation' : 'airfield';
+    } else if (document.body.dataset.screen === 'airfield' || document.body.dataset.screen === 'aviation') {
+      document.body.dataset.screen = 'main';
     }
-    document.body.classList.toggle('aviation-active', flightActive || airfieldOpen);
+    document.body.classList.toggle('aviation-active', active);
   }
 
   function applyAirfieldLocalization() {
